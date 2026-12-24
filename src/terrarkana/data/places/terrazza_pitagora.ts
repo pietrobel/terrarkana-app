@@ -93,7 +93,6 @@ export const TERRAZZA_PITAGORA_SHEET: PlaceSheet = {
           placeholderColor: '#b45309',
           position: [0.25, 0, 2.35],
           rotationY: 0,
-          scale: 1,
         },
       ],
       exits: [

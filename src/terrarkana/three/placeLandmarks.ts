@@ -642,12 +642,28 @@ function addWornSteps(
 /** Tre piani di profondità sullo sfondo: colline intermedie e catene montuose chiare sfumate dalla nebbia */
 function buildHorizonSilhouettes(
   spec: PlaceVisualSpec,
-  rng: () => number
+  rng: () => number,
+  exitAngles: number[] = []
 ): THREE.Group {
   const g = new THREE.Group();
   g.name = `horizon_${spec.layoutKind}`;
   const { palette } = spec;
   const horizonColor = new THREE.Color(palette.skyHorizonHex);
+
+  const nudgeAwayFromPaths = (angle: number, minGapRad = 0.24): number => {
+    if (exitAngles.length === 0) return angle;
+    let adjusted = angle;
+    for (let pass = 0; pass < 3; pass++) {
+      for (const ea of exitAngles) {
+        let diff = Math.atan2(Math.sin(adjusted - ea), Math.cos(adjusted - ea));
+        if (Math.abs(diff) < minGapRad) {
+          const sign = diff >= 0 ? 1 : -1;
+          adjusted = ea + sign * minGapRad;
+        }
+      }
+    }
+    return adjusted;
+  };
 
   const midHillColor = new THREE.Color(
     spec.layoutKind === 'milestone_trail' ? palette.foliageBaseColor : palette.stoneMid
@@ -671,7 +687,13 @@ function buildHorizonSilhouettes(
     spec.layoutKind === 'cliff_watchtower' ||
     spec.layoutKind === 'coordinate_lighthouse' ||
     spec.layoutKind === 'chora_harbor_quay' ||
-    spec.layoutKind === 'chora_sea_cliff'
+    spec.layoutKind === 'chora_sea_cliff' ||
+    spec.layoutKind === 'preludio_harbor_dock' ||
+    spec.layoutKind === 'preludio_lighthouse_warehouse' ||
+    spec.layoutKind === 'preludio_cliff_gallery' ||
+    spec.layoutKind === 'preludio_beacon_tower' ||
+    spec.layoutKind === 'preludio_fishers_quay' ||
+    spec.layoutKind === 'preludio_gulls_cliff'
   ) {
     // Promontori lontani nella foschia marina + faraglioni e velieri
     const rockMat = new THREE.MeshStandardMaterial({
@@ -685,7 +707,7 @@ function buildHorizonSilhouettes(
       side: THREE.DoubleSide,
     });
     for (let i = 0; i < 8; i++) {
-      const a = (i / 8) * Math.PI * 2 + 0.25;
+      const a = nudgeAwayFromPaths((i / 8) * Math.PI * 2 + 0.25, 0.22);
       const midDist = 31 + (i % 2) * 6;
       const stack = new THREE.Mesh(
         new THREE.ConeGeometry(3.2 + rng() * 2.0, 4.4 + (i % 3) * 1.8, 7),
@@ -707,23 +729,24 @@ function buildHorizonSilhouettes(
       g.add(farRidge);
 
       if (i % 2 === 0) {
-        const boatX = Math.cos(a + 0.34) * 25;
-        const boatZ = Math.sin(a + 0.34) * 25;
+        const boatAngle = nudgeAwayFromPaths(a + 0.34, 0.2);
+        const boatX = Math.cos(boatAngle) * 25;
+        const boatZ = Math.sin(boatAngle) * 25;
         const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 3.0, 6), rockMat);
         mast.position.set(boatX, 1.2, boatZ);
         const sail = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 2.0), sailMat);
         sail.position.set(boatX + 0.45, 1.5, boatZ);
-        sail.rotation.y = a;
+        sail.rotation.y = boatAngle;
         g.add(mast, sail);
       }
     }
     return g;
   }
 
-  // Secondo piano: colline morbide di media distanza
+  // Secondo piano: colline morbide di media distanza (lasciano valli aperte lungo i sentieri in uscita)
   const hillCount = spec.layoutKind === 'milestone_trail' ? 12 : 10;
   for (let i = 0; i < hillCount; i++) {
-    const a = (i / hillCount) * Math.PI * 2 + 0.16;
+    const a = nudgeAwayFromPaths((i / hillCount) * Math.PI * 2 + 0.16, 0.26);
     const dist = 34 + (i % 3) * 3.5;
     const hill = new THREE.Mesh(
       new THREE.ConeGeometry(7.2 + (i % 3) * 1.8, 3.8 + (i % 3) * 1.4, 8),
@@ -756,7 +779,8 @@ export function buildPlaceIdentityArchitecture(
   spec: PlaceVisualSpec,
   maxAnisotropy = 4,
   isCompleted = false,
-  viewpointId?: string
+  viewpointId?: string,
+  exitAngles: number[] = []
 ): {
   group: THREE.Group;
   extraDetailMeshes: THREE.Object3D[];
@@ -1383,11 +1407,95 @@ export function buildPlaceIdentityArchitecture(
         group.add(bank);
       }
 
-      // Ponte con lastre di pietra e giunti visibili
-      const bridgeDeck = new THREE.Mesh(new THREE.BoxGeometry(11.6, 0.42, 19.5), slabPavingMat);
-      bridgeDeck.position.set(0, -0.16, -1.2);
-      bridgeDeck.receiveShadow = true;
-      group.add(bridgeDeck);
+      // Ponte diviso con vera campata levatoia mobile al centro (sponda sud + sponda nord + ponte levatoio)
+      const southDeck = new THREE.Mesh(new THREE.BoxGeometry(11.6, 0.42, 10.6), slabPavingMat);
+      southDeck.position.set(0, -0.16, 3.7);
+      southDeck.receiveShadow = true;
+      group.add(southDeck);
+
+      const northDeck = new THREE.Mesh(new THREE.BoxGeometry(11.6, 0.42, 5.6), slabPavingMat);
+      northDeck.position.set(0, -0.16, -8.3);
+      northDeck.receiveShadow = true;
+      group.add(northDeck);
+
+      // Fossa d'acqua più scura visibile sotto il ponte levatoio alzato
+      const riverGapMat = new THREE.MeshStandardMaterial({
+        color: 0x0c4a6e,
+        roughness: 0.25,
+        metalness: 0.35,
+      });
+      const riverGap = new THREE.Mesh(new THREE.PlaneGeometry(11.2, 4.4), riverGapMat);
+      riverGap.rotation.x = -Math.PI / 2;
+      riverGap.position.set(0, -0.78, -3.55);
+      riverGap.userData.noShadowCast = true;
+      group.add(riverGap);
+
+      // Campata del Ponte Levatoio incernierata a z = -1.55 (si alza ruotando verso sud/alto, si abbassa a 0°)
+      const drawbridgePivot = new THREE.Group();
+      drawbridgePivot.name = 'ponte_levatoio_pivot';
+      drawbridgePivot.position.set(0, -0.02, -1.55);
+      const leafWoodMat = new THREE.MeshStandardMaterial({
+        color: 0x6b472b,
+        roughness: 0.88,
+        metalness: 0.05,
+      });
+      const leafDarkMat = new THREE.MeshStandardMaterial({
+        color: 0x3b2617,
+        roughness: 0.92,
+      });
+      const leafIronMat = new THREE.MeshStandardMaterial({
+        color: 0x475569,
+        roughness: 0.48,
+        metalness: 0.72,
+      });
+      const leafLen = 3.95;
+      const leafWidth = 9.4;
+      const leafDeck = new THREE.Mesh(
+        new THREE.BoxGeometry(leafWidth, 0.28, leafLen),
+        leafWoodMat
+      );
+      leafDeck.position.set(0, 0, -leafLen / 2);
+      leafDeck.castShadow = true;
+      leafDeck.receiveShadow = true;
+      drawbridgePivot.add(leafDeck);
+
+      for (let i = 0; i < 6; i++) {
+        const plank = new THREE.Mesh(
+          new THREE.BoxGeometry(leafWidth + 0.06, 0.08, 0.48),
+          i % 2 === 0 ? leafDarkMat : leafWoodMat
+        );
+        plank.position.set(0, 0.16, -0.4 - i * 0.63);
+        plank.receiveShadow = true;
+        drawbridgePivot.add(plank);
+      }
+      for (const side of [-1, 1] as const) {
+        const rail = new THREE.Mesh(
+          new THREE.BoxGeometry(0.32, 0.44, leafLen),
+          leafIronMat
+        );
+        rail.position.set(side * (leafWidth / 2 - 0.12), 0.24, -leafLen / 2);
+        drawbridgePivot.add(rail);
+
+        const hinge = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.22, 0.22, 0.95, 10),
+          brassMat
+        );
+        hinge.rotation.z = Math.PI / 2;
+        hinge.position.set(side * (leafWidth / 2 - 0.4), 0.05, 0);
+        drawbridgePivot.add(hinge);
+
+        const chainAnchor = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.055, 0.055, 4.6, 6),
+          leafIronMat
+        );
+        chainAnchor.position.set(side * (leafWidth / 2 - 0.12), 2.1, -leafLen + 0.42);
+        chainAnchor.rotation.x = 0.25;
+        drawbridgePivot.add(chainAnchor);
+      }
+
+      drawbridgePivot.rotation.x = isCompleted ? 0 : 1.05;
+      group.add(drawbridgePivot);
+      group.userData.drawbridgePivot = drawbridgePivot;
 
       for (const side of [-1, 1] as const) {
         const wall = new THREE.Mesh(
@@ -2043,14 +2151,20 @@ export function buildPlaceIdentityArchitecture(
       const quayStone = new THREE.Mesh(new THREE.BoxGeometry(20.5, 0.72, 13.5), slabPavingMat);
       quayStone.position.set(0, -0.32, 0.2);
       quayStone.receiveShadow = true;
-      const seawallBorder = new THREE.Mesh(new THREE.BoxGeometry(20.7, 0.28, 0.75), stoneDarkMat);
-      seawallBorder.position.set(0, 0.08, -6.25);
-      const plankDeck = new THREE.Mesh(new THREE.BoxGeometry(8.5, 0.24, 5.4), woodMat);
-      plankDeck.position.set(-2.5, -0.04, -8.6);
-      plankDeck.receiveShadow = true;
-      group.add(quayStone, seawallBorder, plankDeck);
 
-      for (const bx of [-6.0, -3.5, -1.0, 1.5]) {
+      // Bordo del molo diviso a ovest ed est per lasciare un varco libero verso l'uscita nord
+      const seawallWest = new THREE.Mesh(new THREE.BoxGeometry(8.5, 0.28, 0.75), stoneDarkMat);
+      seawallWest.position.set(-6.1, 0.08, -6.25);
+      const seawallEast = new THREE.Mesh(new THREE.BoxGeometry(8.5, 0.28, 0.75), stoneDarkMat);
+      seawallEast.position.set(6.1, 0.08, -6.25);
+
+      const plankDeck = new THREE.Mesh(new THREE.BoxGeometry(6.0, 0.24, 5.4), woodMat);
+      plankDeck.position.set(-5.2, -0.04, -8.6);
+      plankDeck.receiveShadow = true;
+      group.add(quayStone, seawallWest, seawallEast, plankDeck);
+
+      // Bitte di ormeggio spostate ai lati fuori dalla scalinata nord (x ∈ [-1.85, +1.85] libero)
+      for (const bx of [-6.8, -4.4, 3.0, 5.6]) {
         const bitt = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 0.85, 8), timberBeamMat);
         bitt.position.set(bx, 0.42, -6.3);
         const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.2, 0.14, 8), brassMat);
@@ -2058,9 +2172,72 @@ export function buildPlaceIdentityArchitecture(
         group.add(bitt, cap);
       }
 
+      // Passaggio in pietra continuo verso nord fino all'orizzonte (Santuario delle Sequenze)
+      const northCauseway = new THREE.Group();
+      northCauseway.name = 'chora_north_causeway';
+      northCauseway.userData.nonInteractive = true;
+      const horizonColor = new THREE.Color(palette.skyHorizonHex);
+      const causewayMidMat = new THREE.MeshStandardMaterial({
+        color: new THREE.Color(palette.stoneMid).lerp(horizonColor, 0.22),
+        roughness: 0.9,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -1,
+      });
+      const causewayFarMat = new THREE.MeshStandardMaterial({
+        color: new THREE.Color(palette.stoneMid).lerp(horizonColor, 0.54),
+        roughness: 0.95,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -1,
+      });
+
+      const causewayNear = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.34, 15.0), slabPavingMat);
+      causewayNear.position.set(0, -0.11, -13.6);
+      causewayNear.receiveShadow = true;
+      const causewayMid = new THREE.Mesh(new THREE.BoxGeometry(2.85, 0.3, 18.0), causewayMidMat);
+      causewayMid.position.set(0, -0.13, -30.0);
+      causewayMid.receiveShadow = true;
+      const causewayFar = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.26, 22.0), causewayFarMat);
+      causewayFar.position.set(0, -0.15, -49.8);
+      northCauseway.add(causewayNear, causewayMid, causewayFar);
+
+      for (const side of [-1, 1] as const) {
+        const kerbNear = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.22, 14.8), stoneLightMat);
+        kerbNear.position.set(side * 1.56, 0.14, -13.6);
+        kerbNear.receiveShadow = true;
+        const kerbMid = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.18, 17.8), causewayMidMat);
+        kerbMid.position.set(side * 1.38, 0.11, -30.0);
+        northCauseway.add(kerbNear, kerbMid);
+      }
+
+      for (let pz = -10; pz >= -36; pz -= 6.5) {
+        for (const side of [-1, 1] as const) {
+          const pier = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.28, 0.9, 6), stoneDarkMat);
+          pier.position.set(side * 1.35, -0.35, pz);
+          northCauseway.add(pier);
+        }
+      }
+
+      // Promontorio e sagoma del santuario all'orizzonte nord per dare continuità visiva alla salita
+      const northHeadland = new THREE.Mesh(
+        new THREE.ConeGeometry(8.5, 4.2, 8),
+        new THREE.MeshStandardMaterial({
+          color: new THREE.Color(palette.stoneMid).lerp(horizonColor, 0.45),
+          roughness: 0.95,
+          flatShading: true,
+        })
+      );
+      northHeadland.position.set(0, 1.35, -52);
+      northHeadland.scale.set(1.4, 0.85, 0.95);
+      northCauseway.add(northHeadland);
+      group.add(northCauseway);
+
       const harborDepot = new THREE.Group();
       harborDepot.name = 'landmark_chora_harbor_quay';
-      harborDepot.position.set(spec.landmarkPosition[0], spec.landmarkPosition[1], spec.landmarkPosition[2]);
+      // Spostata a ovest per non sovrapporsi alla scalinata nord del Santuario delle Sequenze
+      const depotX = Math.min(spec.landmarkPosition[0], -5.85);
+      harborDepot.position.set(depotX, spec.landmarkPosition[1], spec.landmarkPosition[2]);
       harborDepot.rotation.y = spec.landmarkRotationY;
 
       const plinth = new THREE.Mesh(new THREE.BoxGeometry(6.2, 0.46, 3.8), stoneDarkMat);
@@ -2086,7 +2263,7 @@ export function buildPlaceIdentityArchitecture(
 
       const ferryBoat = new THREE.Group();
       ferryBoat.name = 'chora_ferry_boat';
-      ferryBoat.position.set(-2.5, -0.22, -11.9);
+      ferryBoat.position.set(-5.4, -0.22, -11.9);
       ferryBoat.rotation.y = 0.15;
       const hull = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.62, 4.1), woodMat);
       hull.position.y = 0.25;
@@ -2441,6 +2618,347 @@ export function buildPlaceIdentityArchitecture(
       break;
     }
 
+    case 'preludio_harbor_dock': {
+      const quayStone = new THREE.Mesh(new THREE.BoxGeometry(22.0, 0.78, 13.0), slabPavingMat);
+      quayStone.position.set(0, -0.36, 0.6);
+      quayStone.receiveShadow = true;
+      const seawall = new THREE.Mesh(new THREE.BoxGeometry(22.2, 0.34, 0.85), stoneDarkMat);
+      seawall.position.set(0, 0.12, -5.85);
+      const timberPier = new THREE.Mesh(new THREE.BoxGeometry(7.6, 0.24, 6.2), woodMat);
+      timberPier.position.set(0.2, -0.02, -9.1);
+      timberPier.receiveShadow = true;
+      group.add(quayStone, seawall, timberPier);
+
+      for (const bx of [-5.2, -2.4, 2.4, 5.2]) {
+        const bitt = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.24, 0.9, 8), timberBeamMat);
+        bitt.position.set(bx, 0.44, -5.9);
+        const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.21, 0.15, 8), brassMat);
+        cap.position.set(bx, 0.92, -5.9);
+        group.add(bitt, cap);
+      }
+
+      const dockArch = new THREE.Group();
+      dockArch.name = 'landmark_preludio_harbor_dock';
+      dockArch.position.set(spec.landmarkPosition[0], spec.landmarkPosition[1], spec.landmarkPosition[2]);
+      dockArch.rotation.y = spec.landmarkRotationY;
+
+      const plinth = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.5, 3.2), stoneDarkMat);
+      plinth.position.y = 0.25;
+      [-2.1, 2.1].forEach((cx, idx) => {
+        const colMat = makeStoneVariantMat(palette.stoneLight, idx * 0.03 - 0.015, wallTexLight);
+        addDetailedColumn(dockArch, cx, 0.48, 0, 2.95, 0.28, colMat, stoneMidMat, brassMat, extraDetailMeshes, rng);
+      });
+      const lintel = new THREE.Mesh(new THREE.BoxGeometry(5.4, 0.52, 1.45), stoneMidMat);
+      lintel.position.set(0, 3.68, 0);
+      addOverhangAoBand(dockArch, 5.2, 0.3, 0, 3.4, 0.9, 0, 0.3);
+      addTerracottaTilesAndBeams(dockArch, 5.8, 3.45, 2.4, 0, 0.2, terracottaTileMat, timberBeamMat, extraDetailMeshes);
+      const lanternBody = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.34, 0.72, 6), accentMat);
+      lanternBody.position.set(0, 3.05, 0.18);
+      const lanternCap = new THREE.Mesh(new THREE.ConeGeometry(0.5, 0.38, 6), brassMat);
+      lanternCap.position.set(0, 3.55, 0.18);
+      addWornSteps(dockArch, 3.2, 2, 0.02, 1.4, 0.16, 0.36, stoneLightMat, stoneMidMat, rng, extraDetailMeshes);
+      addMasonryWearAndVines(dockArch, -2.35, 0.5, 0.45, 0.35, 1.2, stoneMidMat, crackMat, vineMat, rng, extraDetailMeshes);
+      addCornerAoStrip(dockArch, 6.2, 3.8, 0, 0.04, 0, 0.44);
+      dockArch.add(plinth, lintel, lanternBody, lanternCap);
+      enableShadows(dockArch);
+      group.add(dockArch);
+
+      const boat = new THREE.Group();
+      boat.position.set(-1.6, -0.18, -12.6);
+      boat.rotation.y = 0.22;
+      const hull = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.62, 4.2), woodMat);
+      hull.position.y = 0.26;
+      const prow = new THREE.Mesh(new THREE.ConeGeometry(0.92, 1.25, 4), timberBeamMat);
+      prow.rotation.x = Math.PI / 2;
+      prow.rotation.y = Math.PI / 4;
+      prow.position.set(0, 0.3, 2.7);
+      const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.11, 3.0, 8), timberBeamMat);
+      mast.position.set(0, 1.75, -0.15);
+      const sail = new THREE.Mesh(new THREE.BoxGeometry(1.95, 1.75, 0.06), stoneLightMat);
+      sail.position.set(0, 2.0, -0.05);
+      const bowLamp = new THREE.Mesh(new THREE.OctahedronGeometry(0.2, 0), accentMat);
+      bowLamp.position.set(0, 0.9, 2.4);
+      boat.add(hull, prow, mast, sail, bowLamp);
+      enableShadows(boat);
+      group.add(boat);
+      break;
+    }
+
+    case 'preludio_lighthouse_warehouse': {
+      const court = new THREE.Mesh(new THREE.BoxGeometry(20.5, 0.44, 15.0), slabPavingMat);
+      court.position.set(0, -0.22, -0.2);
+      court.receiveShadow = true;
+      group.add(court);
+
+      const warehouse = new THREE.Group();
+      warehouse.name = 'landmark_preludio_lighthouse_warehouse';
+      warehouse.position.set(spec.landmarkPosition[0], spec.landmarkPosition[1], spec.landmarkPosition[2]);
+      warehouse.rotation.y = spec.landmarkRotationY;
+
+      const base = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.62, 4.8), stoneDarkMat);
+      base.position.y = 0.31;
+      const mainHall = new THREE.Mesh(
+        jitterLowPolyStoneGeometry(new THREE.BoxGeometry(6.6, 3.3, 4.2), 3.1, 0.02, 0.015),
+        stoneMidMat
+      );
+      mainHall.position.set(0, 2.24, -0.1);
+      const doorFrame = new THREE.Mesh(new THREE.BoxGeometry(2.1, 2.35, 0.28), stoneDarkMat);
+      doorFrame.position.set(0, 1.55, 2.05);
+      const doubleDoor = new THREE.Mesh(new THREE.BoxGeometry(1.62, 2.05, 0.16), timberBeamMat);
+      doubleDoor.position.set(0, 1.48, 2.12);
+      [-2.85, 2.85].forEach((px, idx) => {
+        const pilMat = makeStoneVariantMat(palette.stoneLight, idx * 0.025, wallTexLight);
+        addDetailedColumn(warehouse, px, 0.62, 2.02, 2.8, 0.22, pilMat, stoneMidMat, brassMat, extraDetailMeshes, rng);
+      });
+      const cornice = new THREE.Mesh(new THREE.BoxGeometry(7.1, 0.36, 4.65), pavingSecondaryMat);
+      cornice.position.set(0, 3.98, -0.1);
+      addOverhangAoBand(warehouse, 6.8, 0.34, 0, 3.74, 2.18, 0, 0.32);
+      addTerracottaTilesAndBeams(warehouse, 7.3, 3.92, 4.95, -0.1, 0.2, terracottaTileMat, timberBeamMat, extraDetailMeshes);
+      addWallNiche(warehouse, -1.8, 2.05, 2.02, 0, stoneLightMat, stoneDarkMat, accentMat, extraDetailMeshes);
+      addWallNiche(warehouse, 1.8, 2.05, 2.02, 0, stoneLightMat, stoneDarkMat, accentMat, extraDetailMeshes);
+      addWornSteps(warehouse, 3.0, 2, 0.02, 2.55, 0.18, 0.36, stoneLightMat, stoneMidMat, rng, extraDetailMeshes);
+      addWallMoisturePatch(warehouse, 2.1, 1.2, 1.98, 0, 1.3, 0.9, 0.38, extraDetailMeshes);
+      addCornerAoStrip(warehouse, 7.8, 5.4, 0, 0.04, 0, 0.44);
+      warehouse.add(base, mainHall, doorFrame, doubleDoor, cornice);
+      enableShadows(warehouse);
+      group.add(warehouse);
+
+      // Casse e barili laterali lungo il piazzale del magazzino
+      const cratePositions: Array<[number, number, number]> = [
+        [-5.2, 0.42, -3.4],
+        [-4.2, 0.36, -3.8],
+        [4.8, 0.46, -3.2],
+      ];
+      cratePositions.forEach(([cx, cy, cz], idx) => {
+        const crate = new THREE.Mesh(
+          new THREE.BoxGeometry(0.84 + (idx % 2) * 0.2, cy * 2, 0.84),
+          idx === 1 ? timberBeamMat : woodMat
+        );
+        crate.position.set(cx, cy, cz);
+        crate.rotation.y = idx * 0.32;
+        enableShadows(crate);
+        group.add(crate);
+      });
+      break;
+    }
+
+    case 'preludio_cliff_gallery': {
+      const rockShelf = new THREE.Mesh(new THREE.BoxGeometry(20.0, 0.85, 13.5), slabPavingMat);
+      rockShelf.position.set(0, -0.44, -0.5);
+      rockShelf.receiveShadow = true;
+      const cliffEdge = new THREE.Mesh(new THREE.BoxGeometry(20.2, 0.35, 1.1), stoneDarkMat);
+      cliffEdge.position.set(0, 0.08, -6.9);
+      group.add(rockShelf, cliffEdge);
+
+      const gallery = new THREE.Group();
+      gallery.name = 'landmark_preludio_cliff_gallery';
+      gallery.position.set(spec.landmarkPosition[0], spec.landmarkPosition[1], spec.landmarkPosition[2]);
+      gallery.rotation.y = spec.landmarkRotationY;
+
+      const cliffWall = new THREE.Mesh(
+        jitterLowPolyStoneGeometry(new THREE.BoxGeometry(8.8, 4.6, 3.6), 5.4, 0.08, 0.06),
+        stoneDarkMat
+      );
+      cliffWall.position.set(0, 2.3, -1.2);
+      const archBaseL = new THREE.Mesh(new THREE.BoxGeometry(1.15, 2.9, 1.65), stoneMidMat);
+      archBaseL.position.set(-1.6, 1.45, 0.5);
+      const archBaseR = new THREE.Mesh(new THREE.BoxGeometry(1.15, 2.9, 1.65), stoneMidMat);
+      archBaseR.position.set(1.6, 1.45, 0.5);
+      const archCrown = new THREE.Mesh(new THREE.TorusGeometry(1.58, 0.36, 6, 12, Math.PI), stoneLightMat);
+      archCrown.position.set(0, 2.68, 0.55);
+      const portalGlow = new THREE.Mesh(new THREE.BoxGeometry(2.15, 2.6, 0.25), accentMat);
+      portalGlow.position.set(0, 1.32, 0.28);
+      portalGlow.userData.noShadowCast = true;
+      [-3.1, 3.1].forEach((ax, idx) => {
+        const colMat = makeStoneVariantMat(palette.stoneMid, idx * 0.04 - 0.02, wallTexMid);
+        addDetailedColumn(gallery, ax, 0.0, 0.72, 2.65, 0.24, colMat, stoneDarkMat, brassMat, extraDetailMeshes, rng);
+      });
+      const parapet = new THREE.Mesh(new THREE.BoxGeometry(8.4, 0.38, 1.4), pavingSecondaryMat);
+      parapet.position.set(0, 4.65, -0.35);
+      addOverhangAoBand(gallery, 6.2, 0.36, 0, 3.2, 0.95, 0, 0.36);
+      addMasonryWearAndVines(gallery, -2.6, 0.45, 0.75, 0.4, 1.3, stoneMidMat, crackMat, vineMat, rng, extraDetailMeshes);
+      addMasonryWearAndVines(gallery, 2.5, 0.65, 0.75, -0.3, 1.1, stoneMidMat, crackMat, vineMat, rng, extraDetailMeshes);
+      addWornSteps(gallery, 3.4, 3, 0.02, 1.55, 0.16, 0.38, stoneLightMat, stoneMidMat, rng, extraDetailMeshes);
+      addCornerAoStrip(gallery, 8.6, 4.6, 0, 0.04, -0.2, 0.46);
+      gallery.add(cliffWall, archBaseL, archBaseR, archCrown, portalGlow, parapet);
+      enableShadows(gallery);
+      group.add(gallery);
+      break;
+    }
+
+    case 'preludio_beacon_tower': {
+      const cliffRock = new THREE.Mesh(new THREE.CylinderGeometry(11.4, 14.2, 1.5, 9), stoneDarkMat);
+      cliffRock.position.set(0, -0.78, -0.8);
+      cliffRock.receiveShadow = true;
+      const courtDisk = new THREE.Mesh(new THREE.CylinderGeometry(10.6, 11.0, 0.28, 9), slabPavingMat);
+      courtDisk.position.set(0, -0.06, -0.8);
+      courtDisk.receiveShadow = true;
+      group.add(cliffRock, courtDisk);
+
+      const beacon = new THREE.Group();
+      beacon.name = 'landmark_preludio_beacon_tower';
+      beacon.position.set(spec.landmarkPosition[0], spec.landmarkPosition[1], spec.landmarkPosition[2]);
+      beacon.rotation.y = spec.landmarkRotationY;
+
+      const plinth = new THREE.Mesh(
+        jitterLowPolyStoneGeometry(new THREE.CylinderGeometry(2.1, 2.45, 1.25, 8), 9.4, 0.03, 0.02),
+        stoneDarkMat
+      );
+      plinth.position.y = 0.62;
+      const shaftLower = new THREE.Mesh(new THREE.CylinderGeometry(1.62, 1.95, 2.35, 8), stoneMidMat);
+      shaftLower.position.y = 2.4;
+      const band = new THREE.Mesh(new THREE.CylinderGeometry(1.72, 1.72, 0.42, 8), stoneLightMat);
+      band.position.y = 3.55;
+      const shaftUpper = new THREE.Mesh(new THREE.CylinderGeometry(1.38, 1.6, 1.65, 8), stoneLightMat);
+      shaftUpper.position.y = 4.55;
+      const balcony = new THREE.Mesh(new THREE.CylinderGeometry(1.88, 1.48, 0.34, 8), brassMat);
+      balcony.position.y = 5.45;
+      addOverhangAoBand(beacon, 2.8, 0.36, 0, 5.26, 1.6, 0, 0.36);
+      const lensCore = new THREE.Mesh(new THREE.CylinderGeometry(0.92, 0.92, 1.28, 8), accentMat);
+      lensCore.position.y = 6.26;
+      const roofCone = new THREE.Mesh(new THREE.ConeGeometry(1.38, 1.18, 8), stoneDarkMat);
+      roofCone.position.y = 7.45;
+      const finial = new THREE.Mesh(new THREE.OctahedronGeometry(0.24, 0), brassMat);
+      finial.position.y = 8.18;
+      const beaconHalo = new THREE.Mesh(
+        new THREE.RingGeometry(1.15, 2.45, 20),
+        new THREE.MeshBasicMaterial({
+          color: palette.accentColor,
+          transparent: true,
+          opacity: 0.28,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        })
+      );
+      beaconHalo.position.set(0, 6.26, 0);
+      beaconHalo.userData.noShadowCast = true;
+      addWallNiche(beacon, 0, 1.7, 1.98, 0, stoneLightMat, stoneDarkMat, accentMat, extraDetailMeshes);
+      addWornSteps(beacon, 2.8, 2, 0.02, 2.38, 0.16, 0.36, stoneLightMat, stoneMidMat, rng, extraDetailMeshes);
+      addMasonryWearAndVines(beacon, -1.75, 0.45, 1.25, 0.55, 1.15, stoneMidMat, crackMat, vineMat, rng, extraDetailMeshes);
+      addCornerAoStrip(beacon, 5.2, 5.2, 0, 0.04, 0, 0.45);
+      beacon.add(plinth, shaftLower, band, shaftUpper, balcony, lensCore, roofCone, finial, beaconHalo);
+      enableShadows(beacon);
+      group.add(beacon);
+      break;
+    }
+
+    case 'preludio_fishers_quay': {
+      const quayBase = new THREE.Mesh(new THREE.BoxGeometry(19.5, 0.68, 12.2), slabPavingMat);
+      quayBase.position.set(0, -0.34, 0.4);
+      quayBase.receiveShadow = true;
+      const plankDeck = new THREE.Mesh(new THREE.BoxGeometry(11.5, 0.22, 4.8), woodMat);
+      plankDeck.position.set(0, -0.02, -7.8);
+      plankDeck.receiveShadow = true;
+      group.add(quayBase, plankDeck);
+
+      const rack = new THREE.Group();
+      rack.name = 'landmark_preludio_fishers_quay';
+      rack.position.set(spec.landmarkPosition[0], spec.landmarkPosition[1], spec.landmarkPosition[2]);
+      rack.rotation.y = spec.landmarkRotationY;
+
+      const shackBase = new THREE.Mesh(new THREE.BoxGeometry(5.8, 0.4, 3.6), stoneDarkMat);
+      shackBase.position.y = 0.2;
+      const shackWalls = new THREE.Mesh(new THREE.BoxGeometry(5.2, 2.55, 3.0), woodMat);
+      shackWalls.position.set(-0.2, 1.65, -0.1);
+      addTerracottaTilesAndBeams(rack, 5.8, 2.92, 3.85, -0.1, 0.2, terracottaTileMat, timberBeamMat, extraDetailMeshes);
+      [-2.1, 0.4, 2.6].forEach((px, idx) => {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 2.5, 7), timberBeamMat);
+        post.position.set(px, 1.45, 1.65);
+        extraDetailMeshes.push(post);
+        rack.add(post);
+        if (idx < 2) {
+          const cross = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.12, 0.12), timberBeamMat);
+          cross.position.set(px + 1.2, 2.55, 1.65);
+          rack.add(cross);
+          const netPanel = new THREE.Mesh(
+            new THREE.PlaneGeometry(2.15, 1.75),
+            new THREE.MeshStandardMaterial({
+              color: 0xd6c7a9,
+              roughness: 0.92,
+              transparent: true,
+              opacity: 0.88,
+              side: THREE.DoubleSide,
+            })
+          );
+          netPanel.position.set(px + 1.2, 1.6, 1.68);
+          rack.add(netPanel);
+        }
+      });
+      const lantern = new THREE.Mesh(new THREE.OctahedronGeometry(0.24, 0), accentMat);
+      lantern.position.set(2.6, 2.92, 1.65);
+      addWornSteps(rack, 2.6, 2, 0.02, 1.6, 0.14, 0.34, stoneLightMat, stoneMidMat, rng, extraDetailMeshes);
+      addCornerAoStrip(rack, 6.2, 4.2, 0, 0.04, 0, 0.4);
+      rack.add(shackBase, shackWalls, lantern);
+      enableShadows(rack);
+      group.add(rack);
+
+      // Barili da pesce e boa d'ormeggio
+      const barrelCoords: Array<[number, number]> = [
+        [-4.2, -3.6],
+        [-3.4, -3.2],
+        [4.1, -3.9],
+      ];
+      barrelCoords.forEach(([bx, bz], i) => {
+        const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.38, 0.82, 8), i === 1 ? brassMat : timberBeamMat);
+        barrel.position.set(bx, 0.41, bz);
+        enableShadows(barrel);
+        group.add(barrel);
+      });
+      break;
+    }
+
+    case 'preludio_gulls_cliff': {
+      const cliffTop = new THREE.Mesh(new THREE.CylinderGeometry(12.2, 14.8, 1.2, 10), stoneMidMat);
+      cliffTop.position.set(0, -0.62, -0.4);
+      cliffTop.receiveShadow = true;
+      const stoneRing = new THREE.Mesh(new THREE.CylinderGeometry(11.1, 11.5, 0.24, 10), slabPavingMat);
+      stoneRing.position.set(0, -0.04, -0.4);
+      stoneRing.receiveShadow = true;
+      group.add(cliffTop, stoneRing);
+
+      const ridge = new THREE.Group();
+      ridge.name = 'landmark_preludio_gulls_cliff';
+      ridge.position.set(spec.landmarkPosition[0], spec.landmarkPosition[1], spec.landmarkPosition[2]);
+      ridge.rotation.y = spec.landmarkRotationY;
+
+      const spireMain = new THREE.Mesh(
+        jitterLowPolyStoneGeometry(new THREE.ConeGeometry(2.1, 5.2, 7), 11.7, 0.14, 0.09),
+        stoneLightMat
+      );
+      spireMain.position.set(-0.6, 2.55, -0.4);
+      const spireSide = new THREE.Mesh(
+        jitterLowPolyStoneGeometry(new THREE.ConeGeometry(1.55, 3.6, 7), 14.2, 0.12, 0.08),
+        stoneMidMat
+      );
+      spireSide.position.set(1.85, 1.75, 0.15);
+      const weatherPost = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 3.0, 8), timberBeamMat);
+      weatherPost.position.set(0.35, 2.4, 1.1);
+      const crossArm = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.12, 0.12), brassMat);
+      crossArm.position.set(0.35, 3.55, 1.1);
+      const windVane = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.9, 4), accentMat);
+      windVane.rotation.z = -Math.PI / 2;
+      windVane.position.set(1.05, 3.55, 1.1);
+      addWallNiche(ridge, 0.35, 1.25, 1.26, 0, stoneLightMat, stoneDarkMat, accentMat, extraDetailMeshes);
+      addMasonryWearAndVines(ridge, -1.35, 0.4, 0.9, 0.4, 1.2, stoneMidMat, crackMat, vineMat, rng, extraDetailMeshes);
+      addWornSteps(ridge, 2.8, 2, 0.02, 1.55, 0.16, 0.36, stoneLightMat, stoneMidMat, rng, extraDetailMeshes);
+      addCornerAoStrip(ridge, 5.8, 4.2, 0.2, 0.04, 0.1, 0.42);
+      ridge.add(spireMain, spireSide, weatherPost, crossArm, windVane);
+      enableShadows(ridge);
+      group.add(ridge);
+
+      // Piccoli gabbiani stilizzati in volo sopra lo sperone
+      for (let b = 0; b < 3; b++) {
+        const wingL = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.05, 0.16), stoneLightMat);
+        wingL.position.set(-1.8 + b * 2.1, 5.2 + (b % 2) * 0.75, -2.5 + b * 0.8);
+        wingL.rotation.z = 0.28;
+        const wingR = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.05, 0.16), stoneLightMat);
+        wingR.position.set(wingL.position.x + 0.56, wingL.position.y, wingL.position.z);
+        wingR.rotation.z = -0.28;
+        group.add(wingL, wingR);
+      }
+      break;
+    }
+
     case 'coordinate_lighthouse':
     default: {
       const rockShelf = new THREE.Mesh(new THREE.CylinderGeometry(12.2, 15.2, 1.4, 8), stoneDarkMat);
@@ -2512,6 +3030,6 @@ export function buildPlaceIdentityArchitecture(
     }
   }
 
-  group.add(buildHorizonSilhouettes(spec, rng));
+  group.add(buildHorizonSilhouettes(spec, rng, exitAngles));
   return { group, extraDetailMeshes };
 }

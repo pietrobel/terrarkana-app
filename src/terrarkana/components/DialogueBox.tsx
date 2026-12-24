@@ -35,6 +35,14 @@ interface DialogueBoxProps {
   onUnlockFlag: (flagId: string, clueSummary?: string, grantsItemId?: string) => void;
   onChoiceEffects?: (choice: DialogueChoice) => void;
   onSwapProtagonist?: () => void;
+  onOpenLumeniaFinale?: () => void;
+  onCompleteDialogue?: (characterId: string) => void;
+  reminderOnly?: boolean;
+  reminderText?: string;
+  reminderAction?: {
+    label: string;
+    onClick: () => void;
+  };
   onClose: () => void;
 }
 
@@ -51,11 +59,20 @@ export const DialogueBox: React.FC<DialogueBoxProps> = ({
   onUnlockFlag,
   onChoiceEffects,
   onSwapProtagonist,
+  onOpenLumeniaFinale,
+  onCompleteDialogue,
+  reminderOnly = false,
+  reminderText,
+  reminderAction,
   onClose,
 }) => {
   const [nodeId, setNodeId] = useState<string>(initialNodeOverride ?? dialogue.initialNodeId);
   const [lineIndex, setLineIndex] = useState<number>(0);
   const [charCount, setCharCount] = useState<number>(0);
+  const [spokenChoice, setSpokenChoice] = useState<{
+    text: string;
+    nextNodeId: string;
+  } | null>(null);
   const [manifestReady, setManifestReady] = useState<boolean>(() => isSpriteManifestSettled());
   const [brokenPaths, setBrokenPaths] = useState<Record<string, boolean>>({});
   const unlockedThisSessionRef = useRef<Set<string>>(new Set());
@@ -68,9 +85,9 @@ export const DialogueBox: React.FC<DialogueBoxProps> = ({
   const protagonistDef = getProtagonistDef(activeProtagonist);
   const currentNode = dialogue.nodes[nodeId] ?? dialogue.nodes[dialogue.initialNodeId];
   const currentLine = currentNode.lines[lineIndex] ?? currentNode.lines[currentNode.lines.length - 1];
-  const fullText = currentLine?.text ?? '';
+  const fullText = spokenChoice ? spokenChoice.text : currentLine?.text ?? '';
   const isTyping = charCount < fullText.length;
-  const isLastLine = lineIndex >= currentNode.lines.length - 1;
+  const isLastLine = !spokenChoice && lineIndex >= currentNode.lines.length - 1;
 
   const visibleChoices = useMemo(() => {
     if (!currentNode.choices) return [];
@@ -124,14 +141,25 @@ export const DialogueBox: React.FC<DialogueBoxProps> = ({
   }, [charCount, fullText.length, isTyping, charDelayMs]);
 
   // Lettura vocale della battuta mentre compare il testo (voce bloccata per tutta la durata del dialogo)
-  const lineKey = `${dialogue.characterId}:${nodeId}:${lineIndex}:${fullText}`;
+  const lineKey = spokenChoice
+    ? `${dialogue.characterId}:player_choice:${spokenChoice.nextNodeId}:${spokenChoice.text}`
+    : `${dialogue.characterId}:${nodeId}:${lineIndex}:${fullText}`;
   useEffect(() => {
     if (!voiceEnabled) {
       stopSpeech();
       return;
     }
+    if (reminderOnly) {
+      if (!reminderText) return;
+      const baseProfile = dialogue.voiceProfile ?? DEFAULT_VOICE_PROFILE;
+      const profile = resolveEffectiveVoiceProfile(baseProfile, characterVoiceTuning);
+      speakDialogueLine(reminderText, profile, voiceEnabled, undefined, characterVoiceAssignments);
+      return () => {
+        stopSpeech();
+      };
+    }
     if (!fullText) return;
-    const isPlayer = currentLine?.speaker === 'player';
+    const isPlayer = Boolean(spokenChoice) || currentLine?.speaker === 'player';
     const baseProfile = isPlayer
       ? protagonistDef.voiceProfile
       : dialogue.voiceProfile ?? DEFAULT_VOICE_PROFILE;
@@ -168,17 +196,20 @@ export const DialogueBox: React.FC<DialogueBoxProps> = ({
     fullText,
     characterVoiceAssignments,
     characterVoiceTuning,
+    reminderOnly,
+    reminderText,
+    spokenChoice,
   ]);
 
   // Quando una battuta chiave termina di comparire, sblocca il flag della storia
   useEffect(() => {
-    if (isTyping || !currentLine?.unlocksFlag) return;
+    if (spokenChoice || isTyping || !currentLine?.unlocksFlag) return;
     const flag = currentLine.unlocksFlag;
     if (!storyFlags[flag] || !unlockedThisSessionRef.current.has(flag)) {
       unlockedThisSessionRef.current.add(flag);
       onUnlockFlag(flag, currentLine.clueSummary, currentLine.grantsItemId);
     }
-  }, [isTyping, currentLine, storyFlags, onUnlockFlag]);
+  }, [spokenChoice, isTyping, currentLine, storyFlags, onUnlockFlag]);
 
   const handleAdvanceOrComplete = () => {
     unlockSpeechFromUserGesture();
@@ -189,6 +220,14 @@ export const DialogueBox: React.FC<DialogueBoxProps> = ({
     }
 
     stopSpeech();
+    if (spokenChoice) {
+      const targetNext = spokenChoice.nextNodeId;
+      setSpokenChoice(null);
+      setNodeId(targetNext);
+      setLineIndex(0);
+      setCharCount(0);
+      return;
+    }
     if (!isLastLine) {
       setLineIndex((idx) => idx + 1);
       setCharCount(0);
@@ -196,6 +235,7 @@ export const DialogueBox: React.FC<DialogueBoxProps> = ({
     }
 
     if (currentNode.endsDialogue || visibleChoices.length === 0) {
+      onCompleteDialogue?.(dialogue.characterId);
       onClose();
     }
   };
@@ -207,15 +247,125 @@ export const DialogueBox: React.FC<DialogueBoxProps> = ({
       onSwapProtagonist();
       return;
     }
+    if (choice.action === 'open_lumenia_finale' && onOpenLumeniaFinale) {
+      onOpenLumeniaFinale();
+      return;
+    }
     onChoiceEffects?.(choice);
-    setNodeId(choice.nextNodeId);
-    setLineIndex(0);
+    setSpokenChoice({
+      text: choice.label,
+      nextNodeId: choice.nextNodeId,
+    });
     setCharCount(0);
   };
 
-  const showChoices = !isTyping && isLastLine && visibleChoices.length > 0 && !currentNode.endsDialogue;
+  const showChoices =
+    !spokenChoice &&
+    !isTyping &&
+    isLastLine &&
+    visibleChoices.length > 0 &&
+    !currentNode.endsDialogue;
   const visibleText = fullText.slice(0, charCount);
-  const isPlayerSpeaking = currentLine?.speaker === 'player';
+  const isPlayerSpeaking = !reminderOnly && (Boolean(spokenChoice) || currentLine?.speaker === 'player');
+
+  if (reminderOnly) {
+    return (
+      <section
+        role="dialog"
+        aria-modal="false"
+        aria-label={`Richiamo di ${dialogue.name}`}
+        data-testid="dialogue-box"
+        data-reminder-mode="true"
+        className="pointer-events-auto absolute bottom-[1.8%] left-[3%] right-[3%] max-h-[24%] z-40 rounded-[1.5cqh] bg-slate-950/96 border-2 border-slate-500/75 px-[1.4cqw] py-[1.1cqh] shadow-2xl flex items-stretch gap-[1.3cqw]"
+      >
+        <div
+          className={`w-[9.5cqw] shrink-0 rounded-[1.2cqh] border-2 border-slate-700 overflow-hidden flex flex-col items-center justify-between text-center ${
+            portraitSrc
+              ? 'bg-radial from-slate-800 to-slate-950 px-[0.3cqw] pt-[0.4cqh]'
+              : !manifestReady
+              ? 'bg-slate-900 p-[0.8cqh]'
+              : 'p-[0.8cqh]'
+          }`}
+          style={
+            !manifestReady || portraitSrc ? undefined : { backgroundColor: dialogue.placeholderColor }
+          }
+          data-testid="dialogue-portrait"
+        >
+          {!manifestReady ? null : portraitSrc ? (
+            <img
+              src={portraitSrc}
+              alt={`Ritratto di ${dialogue.name}`}
+              onError={() =>
+                setBrokenPaths((prev) => ({
+                  ...prev,
+                  [dialogue.portraitPath]: true,
+                }))
+              }
+              className="w-full h-full object-contain object-bottom"
+            />
+          ) : (
+            <div className="my-auto flex flex-col items-center gap-[0.6cqh]">
+              <div className="w-[6.5cqh] h-[6.5cqh] rounded-full bg-slate-950/45 border-2 border-white/60 flex items-center justify-center font-display text-[3.1cqh] font-black text-white">
+                {dialogue.name.slice(0, 1)}
+              </div>
+              <span className="font-display text-[2.1cqh] font-bold text-white leading-tight">
+                {dialogue.name}
+              </span>
+            </div>
+          )}
+        </div>
+
+        <div className="flex-1 min-w-0 flex flex-col justify-between gap-[0.8cqh]">
+          <div className="flex items-center justify-between gap-[1cqw]">
+            <div className="flex items-center gap-[0.7cqw]">
+              <MessageSquare className="w-[2.0cqh] h-[2.0cqh] text-slate-300 shrink-0" aria-hidden="true" />
+              <span data-testid="dialogue-speaker-name" className="font-display text-[2.3cqh] font-bold text-amber-200">
+                {dialogue.name}
+              </span>
+              <span className="text-[1.6cqh] font-semibold text-slate-300 bg-slate-800 border border-slate-600 px-[0.65cqw] py-[0.15cqh] rounded-[0.6cqh]">
+                Dialogo già svolto
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                stopSpeech();
+                onClose();
+              }}
+              aria-label="Chiudi dialogo"
+              className="min-h-[4.6cqh] px-[1.0cqw] rounded-[0.9cqh] bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-100 text-[1.85cqh] font-semibold flex items-center gap-[0.4cqw] cursor-pointer shrink-0"
+            >
+              <X className="w-[1.9cqh] h-[1.9cqh]" aria-hidden="true" />
+              <span>Chiudi</span>
+            </button>
+          </div>
+
+          <div className="w-full text-left rounded-[1.0cqh] bg-slate-900/85 border border-slate-800 px-[1.2cqw] py-[0.95cqh]">
+            <p data-testid="dialogue-line-text" className="text-[3.0cqh] leading-snug text-slate-100">
+              {reminderText}
+            </p>
+          </div>
+
+          {reminderAction && (
+            <div className="flex items-center justify-end">
+              <button
+                type="button"
+                onClick={() => {
+                  stopSpeech();
+                  reminderAction.onClick();
+                }}
+                data-testid="dialogue-reminder-action-btn"
+                className="min-h-[4.6cqh] px-[1.3cqw] rounded-[0.95cqh] bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-[1.95cqh] flex items-center gap-[0.45cqw] cursor-pointer shrink-0"
+              >
+                <Sparkles className="w-[1.9cqh] h-[1.9cqh]" aria-hidden="true" />
+                <span>{reminderAction.label}</span>
+              </button>
+            </div>
+          )}
+        </div>
+      </section>
+    );
+  }
 
   return (
     <section

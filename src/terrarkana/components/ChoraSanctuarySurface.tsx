@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, CheckCircle2, Coins, Lightbulb, Sparkles } from 'lucide-react';
 import { BalanceGame } from '../../components/games/BalanceGame.tsx';
 import { FiveHousesGame } from '../../components/games/FiveHousesGame.tsx';
@@ -19,6 +19,7 @@ import {
   ChoraGameMeta,
   getChoraGameProgressSummary,
 } from '../data/chora.ts';
+import { getItemDef } from '../data/items.ts';
 import {
   ChoraGameId,
   ChoraGameProgressEntry,
@@ -161,7 +162,19 @@ export const ChoraSanctuarySurface: React.FC<ChoraSanctuarySurfaceProps> = ({
     [gameId, choraProgressEntry, isSolved]
   );
 
+  const rewardDef = useMemo(() => getItemDef(meta.rewardItemId), [meta.rewardItemId]);
   const activeDifficultyHint = meta.hintsByDifficulty[selectedHintLevel];
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
 
   const handleToggleHint = () => {
     const next = !showHint;
@@ -258,13 +271,13 @@ export const ChoraSanctuarySurface: React.FC<ChoraSanctuarySurfaceProps> = ({
       aria-labelledby="chora-surface-title"
       data-testid="chora-sanctuary-surface"
       data-console-type={meta.consoleType}
-      className="pointer-events-auto absolute inset-0 z-40 scene-penumbra-vignette flex items-center justify-center p-[2.2cqw]"
+      className="pointer-events-auto absolute inset-0 z-40 scene-penumbra-vignette flex items-center justify-center p-[1.4cqw]"
     >
       <div
-        className={`w-[82cqw] max-h-[86cqh] rounded-[1.8cqh] border-2 px-[1.6cqw] py-[1.4cqh] shadow-2xl flex flex-col gap-[1.1cqh] ${surfaceStyles.shell}`}
+        className={`w-[92cqw] max-w-[96%] max-h-[89cqh] rounded-[1.8cqh] border-2 px-[1.4cqw] py-[1.2cqh] shadow-2xl flex flex-col gap-[0.9cqh] overflow-hidden ${surfaceStyles.shell}`}
       >
         <header
-          className={`flex items-center justify-between gap-[1.2cqw] border-b pb-[0.9cqh] shrink-0 ${surfaceStyles.headerBorder}`}
+          className={`flex flex-wrap items-center justify-between gap-[0.8cqw] border-b pb-[0.8cqh] shrink-0 ${surfaceStyles.headerBorder}`}
         >
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-[0.55cqw]">
@@ -301,10 +314,12 @@ export const ChoraSanctuarySurface: React.FC<ChoraSanctuarySurfaceProps> = ({
               {isSolved && (
                 <span
                   data-testid="chora-sanctuary-solved-badge"
-                  className="inline-flex items-center gap-[0.35cqw] px-[0.75cqw] py-[0.2cqh] rounded-[0.65cqh] bg-emerald-500/20 border border-emerald-400/60 text-emerald-200 text-[1.55cqh] font-bold"
+                  className="inline-flex items-center gap-[0.35cqw] px-[0.75cqw] py-[0.2cqh] rounded-[0.65cqh] bg-emerald-500/20 border border-emerald-400/60 text-emerald-200 text-[1.45cqh] font-bold"
                 >
                   <CheckCircle2 className="w-[1.6cqh] h-[1.6cqh]" aria-hidden="true" />
-                  <span>Santuario superato</span>
+                  <span>
+                    Santuario illuminato{rewardDef ? ` · ${rewardDef.name}` : ''}
+                  </span>
                 </span>
               )}
             </div>
@@ -343,8 +358,8 @@ export const ChoraSanctuarySurface: React.FC<ChoraSanctuarySurfaceProps> = ({
           </div>
         </header>
 
-        <div className="overflow-y-auto pr-[0.4cqw] space-y-[1.0cqh]">
-          <p className="text-[1.85cqh] text-slate-200 leading-snug">
+        <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden pr-[0.4cqw] space-y-[0.9cqh]">
+          <p className="text-[1.75cqh] text-slate-200 leading-snug">
             {objectDescription}
           </p>
 
@@ -398,8 +413,8 @@ export const ChoraSanctuarySurface: React.FC<ChoraSanctuarySurfaceProps> = ({
                 <Sparkles className="w-[1.9cqh] h-[1.9cqh] text-amber-300 shrink-0" aria-hidden="true" />
                 <span>
                   {summary.status === 'completato'
-                    ? `Santuario completato al 100%! Hai ottenuto ${CHORA_SANCTUARY_REWARD_COINS} monete.`
-                    : `Santuario avviato e sbloccato! Hai ottenuto ${CHORA_SANCTUARY_REWARD_COINS} monete.`}
+                    ? `Santuario completato al 100%! Hai ottenuto ${CHORA_SANCTUARY_REWARD_COINS} monete${rewardDef ? ` e ${rewardDef.name}` : ''}.`
+                    : `Santuario risvegliato! Hai ottenuto ${CHORA_SANCTUARY_REWARD_COINS} monete${rewardDef ? ` e ${rewardDef.name}` : ''}.`}
                 </span>
               </div>
               <span className="inline-flex items-center gap-[0.3cqw] font-bold text-amber-300">
@@ -409,7 +424,7 @@ export const ChoraSanctuarySurface: React.FC<ChoraSanctuarySurfaceProps> = ({
             </div>
           )}
 
-          <div className="rounded-[1.2cqh] bg-slate-950/75 border border-slate-800/90 p-[1.0cqw]">
+          <div className="rounded-[1.2cqh] bg-slate-950/80 border border-slate-800/90 p-[0.9cqw] overflow-x-auto">
             {renderGame()}
           </div>
         </div>

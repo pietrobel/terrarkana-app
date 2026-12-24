@@ -69,8 +69,8 @@ export const LogicLevelBar: React.FC<LogicLevelBarProps> = ({
         <div className="flex items-center gap-2 min-w-0">
           <TerritoryGlyphSvg index={territoryIndex} className="w-6 h-6 shrink-0" />
           <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <h3 className="text-xs sm:text-sm font-bold text-slate-100 truncate">{gameTitle}</h3>
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="text-xs sm:text-sm font-bold text-slate-100 leading-snug">{gameTitle}</h3>
               {isGuardian && (
                 <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-rose-950/90 border border-rose-500/60 text-rose-300 text-[10px] font-bold uppercase shrink-0">
                   <Shield className="w-3 h-3" />

@@ -1,4 +1,4 @@
-export type AdventureId = 'numeralia' | 'arithmos' | 'enigmora' | 'chora';
+export type AdventureId = 'numeralia' | 'arithmos' | 'enigmora' | 'chora' | 'preludio';
 
 export type ProtagonistId = 'aren' | 'nira';
 
@@ -91,8 +91,8 @@ export interface DialogueChoice {
   unlocksFlag?: string;
   /** Opzionale: indizio aggiunto al Diario al click della scelta */
   clueSummary?: string;
-  /** Opzionale: scambia il protagonista attivo al click della scelta */
-  action?: 'swap_protagonist';
+  /** Opzionale: azione speciale al click della scelta */
+  action?: 'swap_protagonist' | 'open_lumenia_finale';
 }
 
 export interface DialogueNode {
@@ -163,6 +163,10 @@ export interface SceneObjectData {
   exerciseConsoleType?: ObjectConsoleType;
   /** Configurazione dati per variare il tipo di interazione per singolo esercizio (slot 1..8) */
   exerciseSlotConfigs?: Partial<Record<number, ExerciseSlotInteractionConfig>>;
+  /** Angolo fisso sull'anello 360° della scena (0° = Nord/-Z, 90° = Est/+X, 180° = Sud/+Z, 270° = Ovest/-X) */
+  ringAngleDeg?: number;
+  /** Nome opzionale del modello 3D in assets/models (es. 'eldrin.glb') */
+  modelPath?: string;
 }
 
 export type MapPuzzleDiagramKind =
@@ -285,6 +289,8 @@ export interface PuzzleData {
   clueSummary?: string;
 }
 
+export type CompassDirection = 'N' | 'NE' | 'E' | 'SE' | 'S' | 'SW' | 'W' | 'NW';
+
 export interface SceneExitData {
   id: string;
   label: string;
@@ -294,6 +300,10 @@ export interface SceneExitData {
   style: ExitStyle;
   position: Vec3Tuple;
   rotationY?: number;
+  /** Direzione cardinale fissa sull'anello 360° della scena */
+  direction?: CompassDirection;
+  /** Angolo fisso in gradi sull'anello 360° della scena (0° = Nord/-Z) */
+  ringAngleDeg?: number;
   /** Se presente, questo passaggio di storia si apre solo dopo aver sbloccato la battuta chiave */
   requiresStoryFlag?: string;
   lockedHint?: string;
@@ -305,6 +315,10 @@ export interface ViewpointData {
   description: string;
   cameraPosition: Vec3Tuple;
   cameraLookAt: Vec3Tuple;
+  /** Punto centrale della scena 360° da cui ruota la camera */
+  center?: Vec3Tuple;
+  /** Indica che il punto di vista è stato unificato in scena unica a 360° */
+  isPanorama360?: boolean;
   /** Numero massimo di alberi visibili per mantenere la fluidità del punto di vista */
   maxTrees?: number;
   objects: SceneObjectData[];
@@ -347,7 +361,13 @@ export type PlaceLayoutKind =
   | 'temple_pixelarium'
   | 'temple_figures'
   | 'temple_five_houses'
-  | 'temple_logic_maze';
+  | 'temple_logic_maze'
+  | 'preludio_harbor_dock'
+  | 'preludio_lighthouse_warehouse'
+  | 'preludio_cliff_gallery'
+  | 'preludio_beacon_tower'
+  | 'preludio_fishers_quay'
+  | 'preludio_gulls_cliff';
 
 export interface PlaceVisualPalette {
   skyTopHex: string;
@@ -412,6 +432,12 @@ export interface PlaceData {
   environmentTheme: EnvironmentTheme;
   initialViewpointId: string;
   partnerPosition?: Vec3Tuple;
+  /** Punto centrale della scena unica a 360° */
+  ringCenter?: Vec3Tuple;
+  /** Raggio di riferimento dell'anello oggetti/personaggi */
+  ringRadius?: number;
+  /** Numero di punti di vista precedenti unificati nella scena unica */
+  removedViewpointsCount?: number;
   characterHints?: Record<1 | 2 | 3, CharacterDifficultyHint>;
   viewpoints: ViewpointData[];
 }
@@ -445,13 +471,17 @@ export type SaveSlotId = 'slot1' | 'slot2' | 'slot3';
 export interface SaveSlotSnapshot {
   activeProtagonist?: ProtagonistId;
   lastAdventureId: AdventureId | null;
+  lastPlaceId?: string | null;
+  lastViewpointId?: string | null;
   visitedPlaces: string[];
   lastVisitedAt: Record<string, string>;
   inventoryItems: string[];
+  inventoryItemsByAdventure?: Partial<Record<AdventureId, string[]>>;
   collectedObjectIds: string[];
   objectStates: Record<string, ObjectStateId>;
   storyFlags: Record<string, boolean>;
   unlockedClues: string[];
+  completedDialogueIds?: string[];
   solvedPuzzleIds: string[];
   puzzleProgress?: Record<string, PuzzleProgressEntry>;
   choraProgress?: Partial<Record<ChoraGameId, ChoraGameProgressEntry>>;
@@ -459,6 +489,7 @@ export interface SaveSlotSnapshot {
   exerciseDrafts?: Record<string, string>;
   exerciseMetaByPlace?: Record<string, ExercisePlaceMeta>;
   coins?: number;
+  coinsByAdventure?: Partial<Record<AdventureId, number>>;
   choraFreeTripUsed?: boolean;
   storyFragments?: string[];
 }
@@ -473,13 +504,18 @@ export interface TerrarkanaSaveData {
   version: 1;
   activeProtagonist: ProtagonistId;
   lastAdventureId: AdventureId | null;
+  lastPlaceId?: string | null;
+  lastViewpointId?: string | null;
+  lastSavedAt?: string | null;
   visitedPlaces: string[];
   lastVisitedAt: Record<string, string>;
   inventoryItems: string[];
+  inventoryItemsByAdventure?: Partial<Record<AdventureId, string[]>>;
   collectedObjectIds: string[];
   objectStates: Record<string, ObjectStateId>;
   storyFlags: Record<string, boolean>;
   unlockedClues: string[];
+  completedDialogueIds: string[];
   storyFragments: string[];
   solvedPuzzleIds: string[];
   puzzleProgress: Record<string, PuzzleProgressEntry>;
@@ -488,6 +524,7 @@ export interface TerrarkanaSaveData {
   exerciseDrafts: Record<string, string>;
   exerciseMetaByPlace: Record<string, ExercisePlaceMeta>;
   coins: number;
+  coinsByAdventure?: Partial<Record<AdventureId, number>>;
   choraFreeTripUsed: boolean;
   settings: TerrarkanaSettings;
   slots: Record<SaveSlotId, SaveSlotRecord | null>;

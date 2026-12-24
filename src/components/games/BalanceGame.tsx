@@ -506,7 +506,7 @@ export const BalanceGame: React.FC<BalanceGameProps> = ({
           </div>
 
           {/* Beam Apparatus */}
-          <div className="relative w-full h-52 flex items-center justify-center overflow-hidden">
+          <div className="relative w-full min-h-[14rem] py-2 flex items-center justify-center overflow-visible">
             <div className="absolute bottom-2 left-1/2 -translate-x-1/2 flex flex-col items-center pointer-events-none">
               <div className="relative w-10 h-10 rounded-full bg-slate-900 border-2 border-amber-500/60 flex items-center justify-center -mb-1 z-20">
                 <div

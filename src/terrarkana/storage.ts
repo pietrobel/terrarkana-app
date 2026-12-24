@@ -26,6 +26,11 @@ import {
   getNextChoraGameId,
 } from './data/chora.ts';
 import { clampVoicePitch, clampVoiceRate } from './data/voices.ts';
+import {
+  LUMENIA_FINALE_UNLOCKED_FLAG,
+  PRELUDIO_PLACE_SPECS,
+  isPreludioFinaleUnlocked,
+} from './data/preludio.ts';
 
 export const TERRARKANA_STORAGE_KEY = 'terrarkana_v1';
 export const EXERCISE_MASTERY_REWARD_COINS = 20;
@@ -59,13 +64,18 @@ export function createInitialSaveData(): TerrarkanaSaveData {
     version: 1,
     activeProtagonist: 'nira',
     lastAdventureId: null,
+    lastPlaceId: null,
+    lastViewpointId: null,
+    lastSavedAt: null,
     visitedPlaces: [],
     lastVisitedAt: {},
     inventoryItems: [],
+    inventoryItemsByAdventure: {},
     collectedObjectIds: [],
     objectStates: {},
     storyFlags: {},
     unlockedClues: [],
+    completedDialogueIds: [],
     storyFragments: [],
     solvedPuzzleIds: [],
     puzzleProgress: {},
@@ -74,10 +84,127 @@ export function createInitialSaveData(): TerrarkanaSaveData {
     exerciseDrafts: {},
     exerciseMetaByPlace: {},
     coins: 0,
+    coinsByAdventure: {},
     choraFreeTripUsed: false,
     settings: createDefaultSettings(),
     slots: createEmptySlots(),
   };
+}
+
+const VALID_ADVENTURE_IDS = new Set<AdventureId>([
+  'numeralia',
+  'arithmos',
+  'enigmora',
+  'chora',
+  'preludio',
+]);
+
+const ITEM_TO_ADVENTURE: Record<string, AdventureId> = {
+  chiave_ferro_bosco: 'numeralia',
+  cristallo_trama_numeralia: 'numeralia',
+  pacco_pelagio: 'numeralia',
+  chiave_marea_chora: 'numeralia',
+  sigillo_molo_numeralia: 'numeralia',
+  mappa_numeralia: 'numeralia',
+  gettone_abaco: 'numeralia',
+  chiave_volta_numeralia: 'numeralia',
+  nodo_trama_numeralia: 'numeralia',
+  frammento_sanctuarium: 'numeralia',
+  frammento_bosco: 'numeralia',
+  frammento_ponte: 'numeralia',
+  contrappeso_bronzo: 'arithmos',
+  sigillo_equilibrio: 'arithmos',
+  mappa_arithmos: 'arithmos',
+  emblema_proporzioni: 'arithmos',
+  chiave_equilibrio_arithmos: 'arithmos',
+  nodo_trama_arithmos: 'arithmos',
+  frammento_agora: 'arithmos',
+  frammento_molo: 'arithmos',
+  frammento_terrazza: 'arithmos',
+  lente_quarzo: 'enigmora',
+  mappa_enigmora: 'enigmora',
+  prisma_astrale: 'enigmora',
+  chiave_stelle_enigmora: 'enigmora',
+  nodo_trama_enigmora: 'enigmora',
+  frammento_osservatorio: 'enigmora',
+  frammento_scogliera: 'enigmora',
+  frammento_faro: 'enigmora',
+  bussola_porto_lumenia: 'preludio',
+  chiave_ferro_lumenia: 'preludio',
+  rete_fortunata_lumenia: 'preludio',
+  piuma_gabbiano_lumenia: 'preludio',
+  bussola_domus_quinque: 'preludio',
+  lettera_domus_quinque: 'preludio',
+  frammento_chora_sequenze: 'chora',
+  frammento_chora_matrici: 'chora',
+  frammento_chora_equazioni: 'chora',
+  frammento_chora_bilancia: 'chora',
+  frammento_chora_quadrati: 'chora',
+  frammento_chora_fiammiferi: 'chora',
+  frammento_chora_codice: 'chora',
+  frammento_chora_sudoku: 'chora',
+  frammento_chora_pixelarium: 'chora',
+  frammento_chora_tangram: 'chora',
+  frammento_chora_cinque_case: 'chora',
+  frammento_chora_labirinto: 'chora',
+};
+
+export function getItemAdventureId(itemId: string): AdventureId {
+  return ITEM_TO_ADVENTURE[itemId] ?? 'numeralia';
+}
+
+function normalizeInventoryItemsByAdventure(
+  raw: unknown,
+  legacyItems: string[] = []
+): Partial<Record<AdventureId, string[]>> {
+  const result: Partial<Record<AdventureId, string[]>> = {};
+  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+    for (const [key, list] of Object.entries(raw as Record<string, unknown>)) {
+      if (!VALID_ADVENTURE_IDS.has(key as AdventureId) || !Array.isArray(list)) continue;
+      const cleaned = Array.from(
+        new Set(list.filter((item): item is string => typeof item === 'string' && item.length > 0))
+      );
+      if (cleaned.length > 0) {
+        result[key as AdventureId] = cleaned;
+      }
+    }
+    return result;
+  }
+  for (const itemId of legacyItems) {
+    if (typeof itemId !== 'string' || !itemId) continue;
+    const advId = getItemAdventureId(itemId);
+    const list = result[advId] ?? [];
+    if (!list.includes(itemId)) {
+      list.push(itemId);
+      result[advId] = list;
+    }
+  }
+  return result;
+}
+
+function normalizeCoinsByAdventure(
+  raw: unknown,
+  legacyCoins = 0,
+  legacyAdventureId: AdventureId | null = null
+): Partial<Record<AdventureId, number>> {
+  const result: Partial<Record<AdventureId, number>> = {};
+  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+    for (const [key, val] of Object.entries(raw as Record<string, unknown>)) {
+      if (!VALID_ADVENTURE_IDS.has(key as AdventureId)) continue;
+      if (typeof val === 'number' && Number.isFinite(val) && val >= 0) {
+        result[key as AdventureId] = Math.floor(val);
+      }
+    }
+    return result;
+  }
+  if (legacyCoins > 0) {
+    const targetAdv: AdventureId =
+      legacyAdventureId && VALID_ADVENTURE_IDS.has(legacyAdventureId)
+        ? legacyAdventureId
+        : 'numeralia';
+    result[targetAdv] = Math.floor(legacyCoins);
+  }
+  return result;
 }
 
 function normalizeExerciseProgressByPlace(raw: unknown): Record<string, number[]> {
@@ -97,6 +224,13 @@ function normalizeExerciseProgressByPlace(raw: unknown): Record<string, number[]
     }
   }
   return result;
+}
+
+function normalizeCompletedDialogueIds(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  return Array.from(
+    new Set(raw.filter((item): item is string => typeof item === 'string' && item.trim().length > 0))
+  );
 }
 
 function normalizeExerciseDrafts(raw: unknown): Record<string, string> {
@@ -309,16 +443,27 @@ export function loadTerrarkanaSave(): TerrarkanaSaveData {
     if (!raw) return createInitialSaveData();
     const parsed = JSON.parse(raw) as Partial<TerrarkanaSaveData>;
     if (parsed.version !== 1) return createInitialSaveData();
+    const legacyInventory = Array.isArray(parsed.inventoryItems) ? parsed.inventoryItems : [];
+    const legacyCoins =
+      typeof parsed.coins === 'number' && parsed.coins >= 0 ? Math.floor(parsed.coins) : 0;
+    const lastAdvId = parsed.lastAdventureId ?? null;
     return {
       version: 1,
       activeProtagonist: normalizeProtagonistId(parsed.activeProtagonist),
-      lastAdventureId: parsed.lastAdventureId ?? null,
+      lastAdventureId: lastAdvId,
+      lastPlaceId: typeof parsed.lastPlaceId === 'string' ? parsed.lastPlaceId : null,
+      lastViewpointId: typeof parsed.lastViewpointId === 'string' ? parsed.lastViewpointId : null,
+      lastSavedAt: typeof parsed.lastSavedAt === 'string' ? parsed.lastSavedAt : null,
       visitedPlaces: Array.isArray(parsed.visitedPlaces) ? parsed.visitedPlaces : [],
       lastVisitedAt:
         parsed.lastVisitedAt && typeof parsed.lastVisitedAt === 'object'
           ? parsed.lastVisitedAt
           : {},
-      inventoryItems: Array.isArray(parsed.inventoryItems) ? parsed.inventoryItems : [],
+      inventoryItems: legacyInventory,
+      inventoryItemsByAdventure: normalizeInventoryItemsByAdventure(
+        parsed.inventoryItemsByAdventure,
+        legacyInventory
+      ),
       collectedObjectIds: Array.isArray(parsed.collectedObjectIds)
         ? parsed.collectedObjectIds
         : [],
@@ -329,6 +474,7 @@ export function loadTerrarkanaSave(): TerrarkanaSaveData {
       storyFlags:
         parsed.storyFlags && typeof parsed.storyFlags === 'object' ? parsed.storyFlags : {},
       unlockedClues: Array.isArray(parsed.unlockedClues) ? parsed.unlockedClues : [],
+      completedDialogueIds: normalizeCompletedDialogueIds(parsed.completedDialogueIds),
       storyFragments: Array.isArray(parsed.storyFragments) ? parsed.storyFragments : [],
       solvedPuzzleIds: Array.isArray(parsed.solvedPuzzleIds) ? parsed.solvedPuzzleIds : [],
       puzzleProgress: normalizePuzzleProgress(parsed.puzzleProgress),
@@ -336,7 +482,8 @@ export function loadTerrarkanaSave(): TerrarkanaSaveData {
       exerciseProgressByPlace: normalizeExerciseProgressByPlace(parsed.exerciseProgressByPlace),
       exerciseDrafts: normalizeExerciseDrafts(parsed.exerciseDrafts),
       exerciseMetaByPlace: normalizeExerciseMetaByPlace(parsed.exerciseMetaByPlace),
-      coins: typeof parsed.coins === 'number' && parsed.coins >= 0 ? Math.floor(parsed.coins) : 0,
+      coins: legacyCoins,
+      coinsByAdventure: normalizeCoinsByAdventure(parsed.coinsByAdventure, legacyCoins, lastAdvId),
       choraFreeTripUsed: Boolean(parsed.choraFreeTripUsed),
       settings: normalizeSettings(parsed.settings),
       slots: normalizeSlots(parsed.slots),
@@ -402,13 +549,20 @@ export function extractSaveSnapshot(save: TerrarkanaSaveData): SaveSlotSnapshot 
   return {
     activeProtagonist: normalizeProtagonistId(save.activeProtagonist),
     lastAdventureId: save.lastAdventureId,
+    lastPlaceId: save.lastPlaceId ?? null,
+    lastViewpointId: save.lastViewpointId ?? null,
     visitedPlaces: [...save.visitedPlaces],
     lastVisitedAt: { ...save.lastVisitedAt },
     inventoryItems: [...save.inventoryItems],
+    inventoryItemsByAdventure: normalizeInventoryItemsByAdventure(
+      save.inventoryItemsByAdventure,
+      save.inventoryItems
+    ),
     collectedObjectIds: [...save.collectedObjectIds],
     objectStates: { ...save.objectStates },
     storyFlags: { ...save.storyFlags },
     unlockedClues: [...save.unlockedClues],
+    completedDialogueIds: [...save.completedDialogueIds],
     storyFragments: [...save.storyFragments],
     solvedPuzzleIds: [...save.solvedPuzzleIds],
     puzzleProgress: normalizePuzzleProgress(save.puzzleProgress),
@@ -417,18 +571,28 @@ export function extractSaveSnapshot(save: TerrarkanaSaveData): SaveSlotSnapshot 
     exerciseDrafts: normalizeExerciseDrafts(save.exerciseDrafts),
     exerciseMetaByPlace: normalizeExerciseMetaByPlace(save.exerciseMetaByPlace),
     coins: save.coins,
+    coinsByAdventure: normalizeCoinsByAdventure(
+      save.coinsByAdventure,
+      save.coins,
+      save.lastAdventureId
+    ),
     choraFreeTripUsed: save.choraFreeTripUsed,
   };
 }
 
 export function saveToSlot(save: TerrarkanaSaveData, slotId: SaveSlotId): TerrarkanaSaveData {
+  const nowIso = new Date().toISOString();
+  const stamped: TerrarkanaSaveData = {
+    ...save,
+    lastSavedAt: nowIso,
+  };
   const record: SaveSlotRecord = {
     slotId,
-    savedAt: new Date().toISOString(),
-    snapshot: extractSaveSnapshot(save),
+    savedAt: nowIso,
+    snapshot: extractSaveSnapshot(stamped),
   };
   return {
-    ...save,
+    ...stamped,
     slots: {
       ...save.slots,
       [slotId]: record,
@@ -439,17 +603,29 @@ export function saveToSlot(save: TerrarkanaSaveData, slotId: SaveSlotId): Terrar
 export function loadFromSlot(save: TerrarkanaSaveData, slotId: SaveSlotId): TerrarkanaSaveData {
   const record = save.slots[slotId];
   if (!record) return save;
+  const legacyCoins =
+    typeof record.snapshot.coins === 'number' && record.snapshot.coins >= 0
+      ? Math.floor(record.snapshot.coins)
+      : 0;
   return {
     ...save,
     activeProtagonist: normalizeProtagonistId(record.snapshot.activeProtagonist ?? save.activeProtagonist),
     lastAdventureId: record.snapshot.lastAdventureId,
+    lastPlaceId: record.snapshot.lastPlaceId ?? null,
+    lastViewpointId: record.snapshot.lastViewpointId ?? null,
+    lastSavedAt: record.savedAt,
     visitedPlaces: [...record.snapshot.visitedPlaces],
     lastVisitedAt: { ...record.snapshot.lastVisitedAt },
     inventoryItems: [...record.snapshot.inventoryItems],
+    inventoryItemsByAdventure: normalizeInventoryItemsByAdventure(
+      record.snapshot.inventoryItemsByAdventure,
+      record.snapshot.inventoryItems
+    ),
     collectedObjectIds: [...record.snapshot.collectedObjectIds],
     objectStates: { ...record.snapshot.objectStates },
     storyFlags: { ...record.snapshot.storyFlags },
     unlockedClues: [...record.snapshot.unlockedClues],
+    completedDialogueIds: normalizeCompletedDialogueIds(record.snapshot.completedDialogueIds),
     storyFragments: Array.isArray(record.snapshot.storyFragments)
       ? [...record.snapshot.storyFragments]
       : [],
@@ -461,10 +637,12 @@ export function loadFromSlot(save: TerrarkanaSaveData, slotId: SaveSlotId): Terr
     ),
     exerciseDrafts: normalizeExerciseDrafts(record.snapshot.exerciseDrafts),
     exerciseMetaByPlace: normalizeExerciseMetaByPlace(record.snapshot.exerciseMetaByPlace),
-    coins:
-      typeof record.snapshot.coins === 'number' && record.snapshot.coins >= 0
-        ? Math.floor(record.snapshot.coins)
-        : 0,
+    coins: legacyCoins,
+    coinsByAdventure: normalizeCoinsByAdventure(
+      record.snapshot.coinsByAdventure,
+      legacyCoins,
+      record.snapshot.lastAdventureId
+    ),
     choraFreeTripUsed: Boolean(record.snapshot.choraFreeTripUsed),
   };
 }
@@ -482,8 +660,10 @@ export function deleteSlot(save: TerrarkanaSaveData, slotId: SaveSlotId): Terrar
 export function recordPlaceVisit(
   save: TerrarkanaSaveData,
   adventureId: AdventureId,
-  placeId: string
+  placeId: string,
+  viewpointId?: string
 ): TerrarkanaSaveData {
+  const nowIso = new Date().toISOString();
   const visitedPlaces = save.visitedPlaces.includes(placeId)
     ? save.visitedPlaces
     : [...save.visitedPlaces, placeId];
@@ -491,10 +671,230 @@ export function recordPlaceVisit(
   return {
     ...save,
     lastAdventureId: adventureId,
+    lastPlaceId: placeId,
+    ...(viewpointId ? { lastViewpointId: viewpointId } : {}),
+    lastSavedAt: nowIso,
     visitedPlaces,
     lastVisitedAt: {
       ...save.lastVisitedAt,
-      [placeId]: new Date().toISOString(),
+      [placeId]: nowIso,
+    },
+  };
+}
+
+export function recordViewpointVisit(
+  save: TerrarkanaSaveData,
+  adventureId: AdventureId,
+  placeId: string,
+  viewpointId: string
+): TerrarkanaSaveData {
+  return {
+    ...save,
+    lastAdventureId: adventureId,
+    lastPlaceId: placeId,
+    lastViewpointId: viewpointId,
+    lastSavedAt: new Date().toISOString(),
+  };
+}
+
+export function saveCompleteState(
+  save: TerrarkanaSaveData,
+  adventureId: AdventureId,
+  placeId: string,
+  viewpointId: string
+): TerrarkanaSaveData {
+  const nowIso = new Date().toISOString();
+  const visitedPlaces = save.visitedPlaces.includes(placeId)
+    ? save.visitedPlaces
+    : [...save.visitedPlaces, placeId];
+  return {
+    ...save,
+    lastAdventureId: adventureId,
+    lastPlaceId: placeId,
+    lastViewpointId: viewpointId,
+    lastSavedAt: nowIso,
+    visitedPlaces,
+    lastVisitedAt: {
+      ...save.lastVisitedAt,
+      [placeId]: nowIso,
+    },
+    inventoryItemsByAdventure: normalizeInventoryItemsByAdventure(
+      save.inventoryItemsByAdventure,
+      save.inventoryItems
+    ),
+    coinsByAdventure: normalizeCoinsByAdventure(
+      save.coinsByAdventure,
+      save.coins,
+      adventureId
+    ),
+  };
+}
+
+export function getInventoryItemsForAdventure(
+  save: Pick<TerrarkanaSaveData, 'inventoryItems' | 'inventoryItemsByAdventure'>,
+  adventureId: AdventureId
+): string[] {
+  if (save.inventoryItemsByAdventure) {
+    return save.inventoryItemsByAdventure[adventureId] ?? [];
+  }
+  return save.inventoryItems.filter((itemId) => getItemAdventureId(itemId) === adventureId);
+}
+
+export function getCoinsForAdventure(
+  save: Pick<TerrarkanaSaveData, 'coins' | 'coinsByAdventure' | 'lastAdventureId'>,
+  adventureId: AdventureId
+): number {
+  if (save.coinsByAdventure) {
+    return save.coinsByAdventure[adventureId] ?? 0;
+  }
+  if (save.lastAdventureId === adventureId) {
+    return save.coins;
+  }
+  return 0;
+}
+
+export function addInventoryItemForAdventure(
+  save: TerrarkanaSaveData,
+  adventureId: AdventureId,
+  itemId: string
+): TerrarkanaSaveData {
+  const currentByAdv = save.inventoryItemsByAdventure ?? {};
+  const advItems = currentByAdv[adventureId] ?? [];
+  const nextAdvItems = advItems.includes(itemId) ? advItems : [...advItems, itemId];
+  const nextAggregate = save.inventoryItems.includes(itemId)
+    ? save.inventoryItems
+    : [...save.inventoryItems, itemId];
+  return {
+    ...save,
+    inventoryItems: nextAggregate,
+    inventoryItemsByAdventure: {
+      ...currentByAdv,
+      [adventureId]: nextAdvItems,
+    },
+  };
+}
+
+export function consumeInventoryItemForAdventure(
+  save: TerrarkanaSaveData,
+  adventureId: AdventureId,
+  itemId: string
+): TerrarkanaSaveData {
+  const currentByAdv = save.inventoryItemsByAdventure ?? {};
+  const advItems = currentByAdv[adventureId] ?? [];
+  const nextAdvItems = advItems.filter((id) => id !== itemId);
+  const nextByAdv: Partial<Record<AdventureId, string[]>> = {
+    ...currentByAdv,
+    [adventureId]: nextAdvItems,
+  };
+  const stillOwnedElsewhere = Object.values(nextByAdv).some(
+    (list) => Array.isArray(list) && list.includes(itemId)
+  );
+  const nextAggregate = stillOwnedElsewhere
+    ? save.inventoryItems
+    : save.inventoryItems.filter((id) => id !== itemId);
+  return {
+    ...save,
+    inventoryItems: nextAggregate,
+    inventoryItemsByAdventure: nextByAdv,
+  };
+}
+
+export function collectSceneObjectForAdventure(
+  save: TerrarkanaSaveData,
+  adventureId: AdventureId,
+  objectId: string,
+  itemId: string
+): TerrarkanaSaveData {
+  const collectedObjectIds = save.collectedObjectIds.includes(objectId)
+    ? save.collectedObjectIds
+    : [...save.collectedObjectIds, objectId];
+  return addInventoryItemForAdventure(
+    {
+      ...save,
+      collectedObjectIds,
+    },
+    adventureId,
+    itemId
+  );
+}
+
+export function setObjectStateForAdventure(
+  save: TerrarkanaSaveData,
+  adventureId: AdventureId,
+  objectId: string,
+  nextState: ObjectStateId,
+  rewardItemId?: string
+): TerrarkanaSaveData {
+  let next: TerrarkanaSaveData = {
+    ...save,
+    objectStates: {
+      ...save.objectStates,
+      [objectId]: nextState,
+    },
+  };
+  if (rewardItemId) {
+    next = addInventoryItemForAdventure(next, adventureId, rewardItemId);
+  }
+  return next;
+}
+
+export function completePuzzleForAdventure(
+  save: TerrarkanaSaveData,
+  adventureId: AdventureId,
+  puzzleId: string,
+  rewardItemId?: string
+): TerrarkanaSaveData {
+  const solvedPuzzleIds = save.solvedPuzzleIds.includes(puzzleId)
+    ? save.solvedPuzzleIds
+    : [...save.solvedPuzzleIds, puzzleId];
+  const nextProgress = { ...save.puzzleProgress };
+  delete nextProgress[puzzleId];
+  let next: TerrarkanaSaveData = {
+    ...save,
+    solvedPuzzleIds,
+    puzzleProgress: nextProgress,
+  };
+  if (rewardItemId) {
+    next = addInventoryItemForAdventure(next, adventureId, rewardItemId);
+  }
+  return next;
+}
+
+export function addCoinsForAdventure(
+  save: TerrarkanaSaveData,
+  adventureId: AdventureId,
+  amount: number
+): TerrarkanaSaveData {
+  if (amount <= 0) return save;
+  const delta = Math.floor(amount);
+  const currentByAdv = save.coinsByAdventure ?? {};
+  const prevAdvCoins = currentByAdv[adventureId] ?? 0;
+  return {
+    ...save,
+    coins: save.coins + delta,
+    coinsByAdventure: {
+      ...currentByAdv,
+      [adventureId]: prevAdvCoins + delta,
+    },
+  };
+}
+
+export function spendCoinsForAdventure(
+  save: TerrarkanaSaveData,
+  adventureId: AdventureId,
+  amount: number
+): TerrarkanaSaveData {
+  if (amount <= 0) return save;
+  const delta = Math.floor(amount);
+  const currentByAdv = save.coinsByAdventure ?? {};
+  const prevAdvCoins = currentByAdv[adventureId] ?? 0;
+  const spent = Math.min(prevAdvCoins, delta);
+  return {
+    ...save,
+    coins: Math.max(0, save.coins - spent),
+    coinsByAdventure: {
+      ...currentByAdv,
+      [adventureId]: Math.max(0, prevAdvCoins - delta),
     },
   };
 }
@@ -603,6 +1003,20 @@ export function unlockStoryFlag(
       [flagId]: true,
     },
     unlockedClues,
+  };
+}
+
+export function markDialogueCompleted(
+  save: TerrarkanaSaveData,
+  characterId: string
+): TerrarkanaSaveData {
+  const cleanId = characterId.trim();
+  if (!cleanId || save.completedDialogueIds.includes(cleanId)) {
+    return save;
+  }
+  return {
+    ...save,
+    completedDialogueIds: [...save.completedDialogueIds, cleanId],
   };
 }
 
@@ -741,7 +1155,7 @@ export function completePlaceExerciseSlot(
       masteryFlag,
       `${placeName ?? placeId}: raggiunta la soglia del 70% nelle prove del luogo (${progress.solvedCount}/${progress.totalCount}).`
     );
-    nextSave = addCoins(nextSave, EXERCISE_MASTERY_REWARD_COINS);
+    nextSave = addCoinsForAdventure(nextSave, adventureId, EXERCISE_MASTERY_REWARD_COINS);
   }
 
   const effect = getPlaceCompletionEffect(placeId);
@@ -763,10 +1177,43 @@ export function completePlaceExerciseSlot(
 
   let newlyGrantedApprofondimentoItemId: string | null = null;
   let newlyAddedStoryFragment: string | null = null;
+  let newlyCompletedAdventureId: AdventureId | null = null;
 
-  if (effect && (slotIndex === 6 || slotIndex === 7)) {
-    if (!nextSave.inventoryItems.includes(effect.approfondimentoItemId)) {
-      nextSave = grantInventoryItem(nextSave, effect.approfondimentoItemId);
+  if (adventureId === 'preludio') {
+    const spec = PRELUDIO_PLACE_SPECS[placeId];
+    if (newlyCompleted70 && effect) {
+      const advItems = getInventoryItemsForAdventure(nextSave, 'preludio');
+      if (!advItems.includes(effect.approfondimentoItemId)) {
+        nextSave = addInventoryItemForAdventure(
+          nextSave,
+          'preludio',
+          effect.approfondimentoItemId
+        );
+        newlyGrantedApprofondimentoItemId = effect.approfondimentoItemId;
+      }
+      if (spec?.role === 'optional' && spec.diaryFragment) {
+        const fragResult = addStoryFragment(nextSave, spec.diaryFragment);
+        nextSave = fragResult.nextSave;
+        if (fragResult.added) {
+          newlyAddedStoryFragment = spec.diaryFragment;
+        }
+      }
+    }
+    if (
+      isPreludioFinaleUnlocked(nextSave.exerciseProgressByPlace) &&
+      !nextSave.storyFlags[LUMENIA_FINALE_UNLOCKED_FLAG]
+    ) {
+      nextSave = unlockStoryFlag(
+        nextSave,
+        LUMENIA_FINALE_UNLOCKED_FLAG,
+        'Lumenia: i quattro luoghi del nucleo sono completati! Raggiungi la Lanterna del faro per il finale.'
+      );
+      newlyCompletedAdventureId = 'preludio';
+    }
+  } else if (effect && (slotIndex === 6 || slotIndex === 7)) {
+    const advItems = getInventoryItemsForAdventure(nextSave, adventureId);
+    if (!advItems.includes(effect.approfondimentoItemId)) {
+      nextSave = addInventoryItemForAdventure(nextSave, adventureId, effect.approfondimentoItemId);
       newlyGrantedApprofondimentoItemId = effect.approfondimentoItemId;
     }
     const fragmentText = effect.approfondimentoFragments[slotIndex === 6 ? 0 : 1];
@@ -777,8 +1224,7 @@ export function completePlaceExerciseSlot(
     }
   }
 
-  let newlyCompletedAdventureId: AdventureId | null = null;
-  if (adventureId !== 'chora') {
+  if (adventureId !== 'chora' && adventureId !== 'preludio') {
     const advFlag = `adventure_nucleo_completed_${adventureId}`;
     if (
       !nextSave.storyFlags[advFlag] &&
@@ -888,9 +1334,9 @@ export function recordChoraStageSolved(
   };
 
   const completedFlag = getChoraCompletedFlag(gameId);
+  const meta = CHORA_GAMES[gameId];
   if (!nextSave.storyFlags[completedFlag]) {
     const nextGameId = getNextChoraGameId(gameId);
-    const meta = CHORA_GAMES[gameId];
     const nextMeta = nextGameId ? CHORA_GAMES[nextGameId] : null;
     nextSave = unlockStoryFlag(
       nextSave,
@@ -902,6 +1348,9 @@ export function recordChoraStageSolved(
     if (nextGameId) {
       nextSave = unlockStoryFlag(nextSave, getChoraUnlockFlag(nextGameId));
     }
+  }
+  if (meta?.rewardItemId) {
+    nextSave = addInventoryItemForAdventure(nextSave, 'chora', meta.rewardItemId);
   }
 
   return nextSave;

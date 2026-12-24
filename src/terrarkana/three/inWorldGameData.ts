@@ -64,6 +64,7 @@ export interface InWorldGamePayload {
   badgeText: string;
   progressText?: string;
   prompt: string;
+  expression?: string;
   subline?: string;
   diagramKind?: MapPuzzleDiagramKind;
   boardRows?: string[][];
@@ -410,8 +411,11 @@ export function buildInWorldPayload(params: {
     statusMsg,
   } = params;
 
-  const hasPuzzle = Boolean(puzzle);
-  const hasExercises = Boolean(exercisePlaceId && exerciseDeck.length > 0);
+  const allExercisesSolved =
+    Boolean(exercisePlaceId && exerciseDeck.length > 0) &&
+    exerciseDeck.every((s) => exerciseSolvedIndices.includes(s.slotIndex));
+  const hasPuzzle = Boolean(puzzle) && !puzzleSolved;
+  const hasExercises = Boolean(exercisePlaceId && exerciseDeck.length > 0) && !allExercisesSolved;
 
   if (activeMode === 'chora' && choraGameId) {
     const meta = CHORA_GAMES[choraGameId];
@@ -538,6 +542,9 @@ export function buildInWorldPayload(params: {
       ? `${exProg.solvedCount}/${exProg.totalCount} (${exProg.percent}% · soglia ${COMPLETION_THRESHOLD_PERCENT}%)`
       : undefined,
     prompt: slot ? formatMathText(slot.puzzle.questionItalian) : objectDescription,
+    expression: slot?.puzzle.mathExpressionLatex
+      ? formatMathText(slot.puzzle.mathExpressionLatex)
+      : undefined,
     subline: slot ? slot.topicTag : undefined,
     inputValue,
     expectedSteleTokens:

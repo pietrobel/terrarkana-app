@@ -94,7 +94,6 @@ export const FARO_COORDINATE_SHEET: PlaceSheet = {
           placeholderColor: '#6d28d9',
           position: [0.15, 0, 2.15],
           rotationY: 0,
-          scale: 1,
         },
       ],
       exits: [

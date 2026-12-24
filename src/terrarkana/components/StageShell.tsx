@@ -3,12 +3,16 @@ import { Maximize2, Minimize2, RotateCw } from 'lucide-react';
 
 interface StageShellProps {
   children: React.ReactNode;
+  showFullscreenButton?: boolean;
 }
 
 export const LOGICAL_WIDTH = 1920;
 export const LOGICAL_HEIGHT = 1080;
 
-export const StageShell: React.FC<StageShellProps> = ({ children }) => {
+export const StageShell: React.FC<StageShellProps> = ({
+  children,
+  showFullscreenButton = true,
+}) => {
   const [viewport, setViewport] = useState<{ w: number; h: number }>(() => ({
     w: typeof window !== 'undefined' ? window.innerWidth : LOGICAL_WIDTH,
     h: typeof window !== 'undefined' ? window.innerHeight : LOGICAL_HEIGHT,
@@ -69,24 +73,27 @@ export const StageShell: React.FC<StageShellProps> = ({ children }) => {
       >
         {children}
 
-        <button
-          type="button"
-          onClick={toggleFullscreen}
-          aria-label={isFullscreen ? 'Esci da schermo intero' : 'Schermo intero'}
-          className="absolute top-[1.8%] right-[1.4%] z-[70] min-h-[6.5cqh] px-[1.3cqw] py-[0.9cqh] rounded-[1.1cqh] bg-slate-900/95 hover:bg-slate-800 border border-slate-600/85 text-slate-100 text-[2.1cqh] font-semibold flex items-center gap-[0.6cqw] whitespace-nowrap cursor-pointer shadow-lg focus-visible:outline-2 focus-visible:outline-amber-400"
-        >
-          {isFullscreen ? (
-            <>
-              <Minimize2 className="w-[2.2cqh] h-[2.2cqh] text-amber-300 shrink-0" aria-hidden="true" />
-              <span>Esci da schermo intero</span>
-            </>
-          ) : (
-            <>
-              <Maximize2 className="w-[2.2cqh] h-[2.2cqh] text-amber-300 shrink-0" aria-hidden="true" />
-              <span>Schermo intero</span>
-            </>
-          )}
-        </button>
+        {showFullscreenButton && (
+          <button
+            type="button"
+            onClick={toggleFullscreen}
+            aria-label={isFullscreen ? 'Esci da schermo intero' : 'Schermo intero'}
+            data-testid="toggle-fullscreen-btn"
+            className="absolute top-[1.8%] right-[1.4%] z-[70] min-h-[6.5cqh] px-[1.3cqw] py-[0.9cqh] rounded-[1.1cqh] bg-slate-900/95 hover:bg-slate-800 border border-slate-600/85 text-slate-100 text-[2.1cqh] font-semibold flex items-center gap-[0.6cqw] whitespace-nowrap cursor-pointer shadow-lg focus-visible:outline-2 focus-visible:outline-amber-400"
+          >
+            {isFullscreen ? (
+              <>
+                <Minimize2 className="w-[2.2cqh] h-[2.2cqh] text-amber-300 shrink-0" aria-hidden="true" />
+                <span>Esci da schermo intero</span>
+              </>
+            ) : (
+              <>
+                <Maximize2 className="w-[2.2cqh] h-[2.2cqh] text-amber-300 shrink-0" aria-hidden="true" />
+                <span>Schermo intero</span>
+              </>
+            )}
+          </button>
+        )}
       </div>
 
       {showPortraitWarning && (

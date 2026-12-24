@@ -23,16 +23,21 @@ for (const adv of ADVENTURES) {
   assert.equal(resolved.id, adv.id);
   const startPlace = getStartingPlaceForAdventure(adv.id);
   assert.equal(startPlace.adventureId, adv.id);
-  assert.ok(startPlace.viewpoints.length >= 2, `${startPlace.id} deve avere almeno 2 punti di vista`);
+  assert.equal(startPlace.viewpoints.length, 1, `${startPlace.id} deve avere un'unica scena a 360 gradi`);
 
   const vp1 = getViewpoint(startPlace, startPlace.initialViewpointId);
+  assert.equal(vp1.isPanorama360, true, `${startPlace.id} deve essere marcato come panorama 360°`);
   assert.ok(vp1.objects.length >= 1, `${startPlace.id} vp1 deve avere almeno un oggetto cliccabile`);
   assert.ok(vp1.exits.length >= 1, `${startPlace.id} vp1 deve avere almeno un'uscita`);
 
-  // Ogni uscita deve puntare a un punto di vista valido con almeno un'uscita di ritorno
+  // Ogni uscita deve puntare a un luogo/punto di vista valido con almeno un'uscita di ritorno
   for (const exit of vp1.exits) {
-    const vpTarget = getViewpoint(startPlace, exit.targetViewpointId);
-    assert.equal(vpTarget.id, exit.targetViewpointId);
+    const targetPlace = exit.targetPlaceId
+      ? PLACES.find((p) => p.id === exit.targetPlaceId)!
+      : startPlace;
+    assert.ok(targetPlace, `Destinazione mancante per ${exit.id}`);
+    const vpTarget = getViewpoint(targetPlace, exit.targetViewpointId);
+    assert.equal(vpTarget.id, targetPlace.initialViewpointId);
     assert.ok(vpTarget.exits.length >= 1, `${vpTarget.id} deve avere un'uscita di ritorno`);
   }
 }

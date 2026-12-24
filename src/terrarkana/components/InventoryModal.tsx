@@ -4,6 +4,7 @@ import { getItemDef } from '../data/items.ts';
 import { AdventureId, InventoryItemDef } from '../types.ts';
 
 interface InventoryModalProps {
+  adventureName?: string;
   itemIds: string[];
   selectedItemId: string | null;
   onSelectItem: (itemId: string | null) => void;
@@ -31,6 +32,7 @@ function renderItemIcon(kind: InventoryItemDef['iconKind']) {
 }
 
 export const InventoryModal: React.FC<InventoryModalProps> = ({
+  adventureName,
   itemIds,
   selectedItemId,
   onSelectItem,
@@ -50,10 +52,12 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
             <Backpack className="w-[3.2cqh] h-[3.2cqh] text-amber-300 shrink-0" aria-hidden="true" />
             <div>
               <h2 id="inventory-title" className="font-display text-[3.5cqh] font-bold text-slate-50 leading-tight">
-                Inventario
+                {adventureName ? `Inventario · ${adventureName}` : 'Inventario'}
               </h2>
               <p className="text-[2.0cqh] text-slate-300">
-                Seleziona un oggetto per usarlo su un meccanismo o su un forziere nella scena 3D.
+                {adventureName
+                  ? `Oggetti esclusivi di ${adventureName}: seleziona un oggetto per usarlo nella scena 3D.`
+                  : 'Seleziona un oggetto per usarlo su un meccanismo o su un forziere nella scena 3D.'}
               </p>
             </div>
           </div>
@@ -71,7 +75,9 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
 
         {itemIds.length === 0 ? (
           <div className="rounded-[1.4cqh] bg-slate-950/80 border border-slate-800 p-[2.5cqw] text-center text-[2.2cqh] text-slate-300">
-            Il tuo zaino è vuoto. Esplora i punti di vista 3D e raccogli gli oggetti lungo i sentieri di Sommaterra.
+            {adventureName
+              ? `Lo zaino di ${adventureName} è vuoto. Esplora i punti di vista 3D e raccogli gli oggetti di questa avventura.`
+              : 'Il tuo zaino è vuoto. Esplora i punti di vista 3D e raccogli gli oggetti lungo i sentieri di Sommaterra.'}
           </div>
         ) : (
           <div className="overflow-y-auto grid grid-cols-2 gap-[1.3cqw]">

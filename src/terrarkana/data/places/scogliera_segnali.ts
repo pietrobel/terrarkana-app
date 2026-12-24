@@ -91,7 +91,6 @@ export const SCOGLIERA_SEGNALI_SHEET: PlaceSheet = {
           placeholderColor: '#c026d3',
           position: [1.95, 0, 2.55],
           rotationY: 0,
-          scale: 1,
         },
       ],
       exits: [

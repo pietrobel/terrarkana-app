@@ -7,6 +7,7 @@ import {
   ViewpointData,
 } from '../types.ts';
 import { PLACE_SHEETS } from './places/index.ts';
+import { buildPanoramaPlaceSheets, PanoramaPlaceReport } from './panorama360.ts';
 
 export function formatExitDestinationLabel(
   exit: Pick<SceneExitData, 'label' | 'style'>
@@ -17,8 +18,40 @@ export function formatExitDestinationLabel(
     .trim();
 }
 
-// Tutti i luoghi sono generati dalle rispettive schede dedicate in src/terrarkana/data/places/
-export const PLACES: PlaceData[] = PLACE_SHEETS;
+export function isReturnExit(
+  exit: Pick<SceneExitData, 'targetPlaceId' | 'targetViewpointId' | 'description'>,
+  currentPlaceId: string,
+  currentViewpointId: string,
+  initialViewpointId: string,
+  previousTarget?: { placeId: string; viewpointId: string } | null
+): boolean {
+  const destPlaceId = exit.targetPlaceId ?? currentPlaceId;
+  if (
+    previousTarget &&
+    destPlaceId === previousTarget.placeId &&
+    (exit.targetViewpointId === previousTarget.viewpointId ||
+      destPlaceId !== currentPlaceId)
+  ) {
+    return true;
+  }
+  if (/^(?:torna|rientra|ritorna)\b/i.test(exit.description.trim())) {
+    return true;
+  }
+  if (
+    destPlaceId === currentPlaceId &&
+    currentViewpointId !== initialViewpointId &&
+    exit.targetViewpointId === initialViewpointId
+  ) {
+    return true;
+  }
+  return false;
+}
+
+const PANORAMA_COMPILED = buildPanoramaPlaceSheets(PLACE_SHEETS);
+
+// Ogni luogo è compilato in una scena unica a 360 gradi con camera centrale e oggetti/uscite sull'anello
+export const PLACES: PlaceData[] = PANORAMA_COMPILED.sheets;
+export const PANORAMA_PLACE_REPORTS: PanoramaPlaceReport[] = PANORAMA_COMPILED.reports;
 
 export function getPlaceById(placeId: string): PlaceData | undefined {
   return PLACES.find((p) => p.id === placeId);

@@ -24,6 +24,12 @@ import { SANTUARIO_PIXELARIUM_SHEET } from './santuario_pixelarium.ts';
 import { SANTUARIO_TANGRAM_SHEET } from './santuario_tangram.ts';
 import { SANTUARIO_CINQUE_CASE_SHEET } from './santuario_cinque_case.ts';
 import { SANTUARIO_LABIRINTO_SHEET } from './santuario_labirinto.ts';
+import { MOLO_PORTO_LANTERNA_SHEET } from './molo_porto_lanterna.ts';
+import { MAGAZZINO_FARO_SHEET } from './magazzino_faro.ts';
+import { GALLERIA_SCOGLIERA_SHEET } from './galleria_scogliera.ts';
+import { LANTERNA_FARO_SHEET } from './lanterna_faro.ts';
+import { BANCHINA_PESCATORI_SHEET } from './banchina_pescatori.ts';
+import { SCOGLIERA_GABBIANI_SHEET } from './scogliera_gabbiani.ts';
 
 export const PLACE_SHEETS: PlaceSheet[] = [
   SANCTUARIUM_NUMERORUM_SHEET,
@@ -51,6 +57,12 @@ export const PLACE_SHEETS: PlaceSheet[] = [
   SANTUARIO_TANGRAM_SHEET,
   SANTUARIO_CINQUE_CASE_SHEET,
   SANTUARIO_LABIRINTO_SHEET,
+  MOLO_PORTO_LANTERNA_SHEET,
+  MAGAZZINO_FARO_SHEET,
+  GALLERIA_SCOGLIERA_SHEET,
+  LANTERNA_FARO_SHEET,
+  BANCHINA_PESCATORI_SHEET,
+  SCOGLIERA_GABBIANI_SHEET,
 ];
 
 export const PLACE_SHEET_BY_ID: Record<string, PlaceSheet> = Object.fromEntries(

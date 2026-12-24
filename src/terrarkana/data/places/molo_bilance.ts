@@ -91,7 +91,6 @@ export const MOLO_BILANCE_SHEET: PlaceSheet = {
           placeholderColor: '#0f766e',
           position: [0.1, 0, 2.15],
           rotationY: 0,
-          scale: 1,
         },
       ],
       exits: [

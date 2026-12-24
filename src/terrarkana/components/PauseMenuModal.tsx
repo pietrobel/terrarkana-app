@@ -1,5 +1,5 @@
-import React from 'react';
-import { AudioLines, BookOpen, Compass, Home, Play, RotateCcw, Sparkles, Volume2, VolumeX } from 'lucide-react';
+import React, { useState } from 'react';
+import { AudioLines, BookOpen, CheckCircle2, Compass, Home, Play, RefreshCw, RotateCcw, Save, Sparkles, Volume2, VolumeX } from 'lucide-react';
 import { TerrarkanaSettings } from '../types.ts';
 
 interface PauseMenuModalProps {
@@ -8,6 +8,8 @@ interface PauseMenuModalProps {
   startingPlaceName: string;
   settings: TerrarkanaSettings;
   onUpdateSettings: (patch: Partial<TerrarkanaSettings>) => void;
+  onSaveGame: () => void;
+  onRestart: () => void;
   onResume: () => void;
   onReturnToStartPlace: () => void;
   onOpenDiary: () => void;
@@ -21,12 +23,15 @@ export const PauseMenuModal: React.FC<PauseMenuModalProps> = ({
   startingPlaceName,
   settings,
   onUpdateSettings,
+  onSaveGame,
+  onRestart,
   onResume,
   onReturnToStartPlace,
   onOpenDiary,
   onOpenVoices,
   onBackToTitle,
 }) => {
+  const [savedNotice, setSavedNotice] = useState<string | null>(null);
   return (
     <div
       role="dialog"
@@ -109,31 +114,59 @@ export const PauseMenuModal: React.FC<PauseMenuModalProps> = ({
           </button>
         </div>
 
-        <div className="flex flex-col gap-[1.2cqh]">
+        {savedNotice && (
+          <div
+            role="status"
+            data-testid="pause-save-feedback"
+            className="rounded-[1.0cqh] bg-emerald-950/90 border border-emerald-400/70 px-[1.2cqw] py-[0.8cqh] text-[1.9cqh] text-emerald-100 font-semibold flex items-center gap-[0.55cqw]"
+          >
+            <CheckCircle2 className="w-[2.0cqh] h-[2.0cqh] text-emerald-300 shrink-0" aria-hidden="true" />
+            <span>{savedNotice}</span>
+          </div>
+        )}
+
+        <div className="flex flex-col gap-[1.0cqh]">
           <button
             type="button"
             onClick={onResume}
-            className="w-full min-h-[7.0cqh] px-[1.6cqw] rounded-[1.2cqh] bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-[2.3cqh] flex items-center justify-center gap-[0.7cqw] cursor-pointer"
+            className="w-full min-h-[6.4cqh] px-[1.6cqw] rounded-[1.2cqh] bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-[2.2cqh] flex items-center justify-center gap-[0.7cqw] cursor-pointer"
           >
-            <Play className="w-[2.3cqh] h-[2.3cqh]" aria-hidden="true" />
+            <Play className="w-[2.2cqh] h-[2.2cqh]" aria-hidden="true" />
             <span>Riprendi esplorazione</span>
           </button>
 
           <button
             type="button"
-            onClick={onReturnToStartPlace}
-            className="w-full min-h-[7.0cqh] px-[1.6cqw] rounded-[1.2cqh] bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-100 font-semibold text-[2.2cqh] flex items-center justify-center gap-[0.7cqw] cursor-pointer"
+            onClick={() => {
+              onSaveGame();
+              const timeStr = new Date().toLocaleTimeString('it-IT', {
+                hour: '2-digit',
+                minute: '2-digit',
+              });
+              setSavedNotice(`Stato completo salvato alle ${timeStr} (${currentPlaceName}).`);
+            }}
+            data-testid="pause-save-game-btn"
+            className="w-full min-h-[6.4cqh] px-[1.6cqw] rounded-[1.2cqh] bg-emerald-600 hover:bg-emerald-500 text-slate-950 font-bold text-[2.15cqh] flex items-center justify-center gap-[0.7cqw] cursor-pointer"
           >
-            <RotateCcw className="w-[2.2cqh] h-[2.2cqh] text-sky-300" aria-hidden="true" />
+            <Save className="w-[2.1cqh] h-[2.1cqh]" aria-hidden="true" />
+            <span>Salva</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onReturnToStartPlace}
+            className="w-full min-h-[6.4cqh] px-[1.6cqw] rounded-[1.2cqh] bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-100 font-semibold text-[2.1cqh] flex items-center justify-center gap-[0.7cqw] cursor-pointer"
+          >
+            <RotateCcw className="w-[2.1cqh] h-[2.1cqh] text-sky-300" aria-hidden="true" />
             <span>Torna al luogo di partenza ({startingPlaceName})</span>
           </button>
 
           <button
             type="button"
             onClick={onOpenDiary}
-            className="w-full min-h-[7.0cqh] px-[1.6cqw] rounded-[1.2cqh] bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-100 font-semibold text-[2.2cqh] flex items-center justify-center gap-[0.7cqw] cursor-pointer"
+            className="w-full min-h-[6.4cqh] px-[1.6cqw] rounded-[1.2cqh] bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-100 font-semibold text-[2.1cqh] flex items-center justify-center gap-[0.7cqw] cursor-pointer"
           >
-            <BookOpen className="w-[2.2cqh] h-[2.2cqh] text-amber-300" aria-hidden="true" />
+            <BookOpen className="w-[2.1cqh] h-[2.1cqh] text-amber-300" aria-hidden="true" />
             <span>Diario di viaggio</span>
           </button>
 
@@ -142,21 +175,33 @@ export const PauseMenuModal: React.FC<PauseMenuModalProps> = ({
               type="button"
               onClick={onOpenVoices}
               data-testid="pause-open-voices-btn"
-              className="w-full min-h-[7.0cqh] px-[1.6cqw] rounded-[1.2cqh] bg-slate-800 hover:bg-slate-700 border border-sky-400/50 text-slate-100 font-semibold text-[2.2cqh] flex items-center justify-center gap-[0.7cqw] cursor-pointer"
+              className="w-full min-h-[6.4cqh] px-[1.6cqw] rounded-[1.2cqh] bg-slate-800 hover:bg-slate-700 border border-sky-400/50 text-slate-100 font-semibold text-[2.1cqh] flex items-center justify-center gap-[0.7cqw] cursor-pointer"
             >
-              <AudioLines className="w-[2.2cqh] h-[2.2cqh] text-sky-300" aria-hidden="true" />
+              <AudioLines className="w-[2.1cqh] h-[2.1cqh] text-sky-300" aria-hidden="true" />
               <span>Voci dei personaggi</span>
             </button>
           )}
 
-          <button
-            type="button"
-            onClick={onBackToTitle}
-            className="w-full min-h-[7.0cqh] px-[1.6cqw] rounded-[1.2cqh] bg-slate-950 hover:bg-slate-800 border border-slate-700 text-slate-200 font-semibold text-[2.2cqh] flex items-center justify-center gap-[0.7cqw] cursor-pointer"
-          >
-            <Home className="w-[2.2cqh] h-[2.2cqh] text-slate-400" aria-hidden="true" />
-            <span>Torna al Menù</span>
-          </button>
+          <div className="grid grid-cols-2 gap-[1.0cqw]">
+            <button
+              type="button"
+              onClick={onBackToTitle}
+              className="w-full min-h-[6.4cqh] px-[1.2cqw] rounded-[1.2cqh] bg-slate-950 hover:bg-slate-800 border border-slate-700 text-slate-200 font-semibold text-[2.05cqh] flex items-center justify-center gap-[0.6cqw] cursor-pointer"
+            >
+              <Home className="w-[2.0cqh] h-[2.0cqh] text-slate-400" aria-hidden="true" />
+              <span>Torna al Menù</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onRestart}
+              data-testid="pause-restart-btn"
+              className="w-full min-h-[6.4cqh] px-[1.2cqw] rounded-[1.2cqh] bg-slate-950 hover:bg-slate-800 border border-amber-500/55 text-amber-100 font-semibold text-[2.05cqh] flex items-center justify-center gap-[0.6cqw] cursor-pointer"
+            >
+              <RefreshCw className="w-[2.0cqh] h-[2.0cqh] text-amber-300" aria-hidden="true" />
+              <span>Riavvia</span>
+            </button>
+          </div>
         </div>
       </div>
     </div>

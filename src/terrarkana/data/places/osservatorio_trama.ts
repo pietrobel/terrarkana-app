@@ -93,7 +93,6 @@ export const OSSERVATORIO_TRAMA_SHEET: PlaceSheet = {
           placeholderColor: '#7c3aed',
           position: [0.05, 0, 2.25],
           rotationY: 0,
-          scale: 0.62,
         },
       ],
       exits: [

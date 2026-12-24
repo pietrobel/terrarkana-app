@@ -40,16 +40,18 @@ export const CHORA_ADVENTURE: AdventureMeta = {
   startingPlaceId: 'porto_chora',
 };
 
-export const PRELUDIO_ADVENTURE = {
-  id: 'preludio' as const,
-  name: 'Preludio',
-  subtitle: 'Porto e Scogliera',
+export const PRELUDIO_ADVENTURE: AdventureMeta = {
+  id: 'preludio',
+  name: 'Lumenia',
+  subtitle: 'Il porto della Lanterna',
   description:
-    'Avventura breve facoltativa: scopri come Nira e Timo hanno ottenuto la bussola, la chiave di ferro antica e il Cristallo della Trama.',
+    'Avventura facoltativa al porto e alla scogliera: esplora quattro luoghi del nucleo e due approfondimenti opzionali con Tessa, Ermete, Donna Laodice e Timo.',
   accentHex: '#14b8a6',
+  startingPlaceId: 'molo_porto_lanterna',
 };
 
 export function getAdventureById(id: AdventureId): AdventureMeta {
   if (id === 'chora') return CHORA_ADVENTURE;
+  if (id === 'preludio') return PRELUDIO_ADVENTURE;
   return ADVENTURES.find((adv) => adv.id === id) ?? ADVENTURES[0];
 }

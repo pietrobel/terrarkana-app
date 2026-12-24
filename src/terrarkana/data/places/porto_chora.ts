@@ -66,7 +66,6 @@ export const PORTO_CHORA_SHEET: PlaceSheet = {
           placeholderColor: '#0369a1',
           position: [-1.55, 0, 1.95],
           rotationY: 0,
-          scale: 1,
         },
         {
           id: 'pelagio_porto_chora',
@@ -79,7 +78,6 @@ export const PORTO_CHORA_SHEET: PlaceSheet = {
           placeholderColor: '#0284c7',
           position: [-0.35, 0, -2.75],
           rotationY: 0,
-          scale: 1,
         },
       ],
       exits: [
@@ -134,7 +132,6 @@ export const PORTO_CHORA_SHEET: PlaceSheet = {
           placeholderColor: '#0f766e',
           position: [0.35, 0, 1.55],
           rotationY: 0,
-          scale: 1,
         },
         {
           id: 'lanterna_porto_chora',

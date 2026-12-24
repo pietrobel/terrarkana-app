@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
 import { FolderDown, HardDrive, Play, Save, Trash2, X } from 'lucide-react';
 import { getAdventureById } from '../data/adventures.ts';
+import { getPlaceById } from '../data/places.ts';
 import { getProtagonistDef } from '../data/protagonists.ts';
+import { getInventoryItemsForAdventure } from '../storage.ts';
 import { SaveSlotId, TerrarkanaSaveData } from '../types.ts';
 
 interface SavesModalProps {
@@ -51,6 +53,12 @@ export const SavesModal: React.FC<SavesModalProps> = ({
   const currentAdvName = saveData.lastAdventureId
     ? getAdventureById(saveData.lastAdventureId).name
     : 'Nessuna';
+  const currentPlaceName = saveData.lastPlaceId
+    ? getPlaceById(saveData.lastPlaceId)?.name ?? ''
+    : '';
+  const currentAdvItemCount = saveData.lastAdventureId
+    ? getInventoryItemsForAdventure(saveData, saveData.lastAdventureId).length
+    : 0;
 
   return (
     <div
@@ -106,13 +114,14 @@ export const SavesModal: React.FC<SavesModalProps> = ({
               </div>
               <div className="text-[2.35cqh] font-bold text-slate-50">
                 {hasCurrentProgress
-                  ? `Avventura attiva: ${currentAdvName}`
+                  ? `Avventura attiva: ${currentAdvName}${currentPlaceName ? ` · ${currentPlaceName}` : ''}`
                   : 'Nessuna partita avviata finora'}
               </div>
               <div className="text-[2.0cqh] text-slate-300">
-                Alla guida: <strong className="text-amber-300">{getProtagonistDef(saveData.activeProtagonist).name}</strong> · Luoghi visitati:{' '}
-                {saveData.visitedPlaces.length} · Oggetti:{' '}
-                {saveData.inventoryItems.length} · Enigmi risolti:{' '}
+                Alla guida: <strong className="text-amber-300">{getProtagonistDef(saveData.activeProtagonist).name}</strong>
+                {saveData.lastSavedAt ? ` · Salvato: ${formatDate(saveData.lastSavedAt)}` : ''} · Luoghi visitati:{' '}
+                {saveData.visitedPlaces.length} · Oggetti ({currentAdvName}):{' '}
+                {currentAdvItemCount} · Enigmi risolti:{' '}
                 {saveData.solvedPuzzleIds.length} · Indizi: {saveData.unlockedClues.length}
               </div>
             </div>
@@ -182,8 +191,16 @@ export const SavesModal: React.FC<SavesModalProps> = ({
                     {record ? (
                       <div className="text-[1.95cqh] text-slate-300 space-y-[0.3cqh]">
                         <div>Avventura: <strong className="text-slate-100">{advName}</strong></div>
+                        {record.snapshot.lastPlaceId && (
+                          <div>Luogo: <strong className="text-slate-100">{getPlaceById(record.snapshot.lastPlaceId)?.name ?? record.snapshot.lastPlaceId}</strong></div>
+                        )}
                         <div>Guida: <strong className="text-amber-300">{getProtagonistDef(record.snapshot.activeProtagonist ?? 'nira').name}</strong></div>
-                        <div>Luoghi: {record.snapshot.visitedPlaces.length} · Oggetti: {record.snapshot.inventoryItems.length}</div>
+                        <div>
+                          Luoghi: {record.snapshot.visitedPlaces.length} · Oggetti:{' '}
+                          {record.snapshot.lastAdventureId
+                            ? getInventoryItemsForAdventure(record.snapshot, record.snapshot.lastAdventureId).length
+                            : record.snapshot.inventoryItems.length}
+                        </div>
                         <div>Enigmi risolti: {record.snapshot.solvedPuzzleIds.length}</div>
                       </div>
                     ) : (

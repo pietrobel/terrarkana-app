@@ -1,10 +1,12 @@
 import {
   CHARACTER_VOICE_LIST,
+  CHARACTER_VOICE_PROFILES,
   PRINCIPAL_VOICE_CHARACTERS,
   clampVoicePitch,
   clampVoiceRate,
+  resolveEffectiveVoiceProfile,
 } from './data/voices.ts';
-import { VoiceGenderHint, VoiceProfile } from './types.ts';
+import { CharacterVoiceOverride, VoiceGenderHint, VoiceProfile } from './types.ts';
 
 let userActivatedSpeech = false;
 
@@ -17,13 +19,13 @@ export const FEW_VOICES_WARNING_MESSAGE =
   'Poche voci disponibili: alcuni personaggi condividono una voce';
 
 const KNOWN_ITALIAN_NAMES_REGEX =
-  /elsa|diego|isabella|fabiola|benigno|alice|federica|luca|paola|silvia|giulia|matteo|cosimo|federico|gianni|paolo/i;
+  /elsa|diego|isabella|fabiola|benigno|alice|federica|luca|paola|silvia|giulia|matteo|cosimo|federico|gianni|paolo|caterina|sergio|vittoria/i;
 
 const FEMALE_ITALIAN_VOICE_REGEX =
-  /elsa|isabella|fabiola|alice|federica|paola|silvia|giulia|bianca|carla|chiara|elena|femmin|female|woman/i;
+  /elsa|isabella|fabiola|alice|federica|paola|silvia|giulia|bianca|carla|chiara|elena|caterina|vittoria|femmin|female|woman/i;
 
 const MALE_ITALIAN_VOICE_REGEX =
-  /diego|benigno|luca|matteo|cosimo|federico|gianni|paolo|marco|vittorio|masch|male|man/i;
+  /diego|benigno|luca|matteo|cosimo|federico|gianni|paolo|marco|vittorio|sergio|masch|male|man/i;
 
 export function scoreItalianVoice(
   voice: Pick<SpeechSynthesisVoice, 'lang' | 'name' | 'localService' | 'default'>
@@ -181,6 +183,20 @@ export function assignVoicesToCharacters(
   // Pass 1: una voce unica per ciascun personaggio principale non ancora assegnato
   for (const profile of unassigned) {
     const unusedPool = italianVoices.filter((v) => (usageCount.get(getVoiceKey(v)) ?? 0) === 0);
+    const firstPref = profile.preferredVoices?.[0]?.trim().toLowerCase() ?? '';
+    const googlePreferred =
+      firstPref.includes('google')
+        ? italianVoices.find((v) => (v.name || '').toLowerCase().includes(firstPref)) ??
+          italianVoices.find((v) => /google/i.test(v.name || ''))
+        : undefined;
+    if (googlePreferred && profile.voiceId) {
+      assignments.set(profile.voiceId, googlePreferred);
+      usageCount.set(
+        getVoiceKey(googlePreferred),
+        (usageCount.get(getVoiceKey(googlePreferred)) ?? 0) + 1
+      );
+      continue;
+    }
     if (unusedPool.length === 0) {
       remaining.push(profile);
       continue;
@@ -335,6 +351,20 @@ export function stopSpeech(): void {
   }
 }
 
+/**
+ * Rimuove le virgolette angolari (`«...»` e `<<...>>`) dal testo inviato al sintetizzatore vocale
+ * così le parole evidenziate vengono pronunciate di seguito senza pause prima e dopo.
+ */
+export function prepareTextForSpeech(text: string): string {
+  return text
+    .replace(/<<\s*([^<>]*?)\s*>>/g, '$1')
+    .replace(/«\s*([^«»]*?)\s*»/g, '$1')
+    .replace(/<<|>>|[«»]/g, '')
+    .replace(/\s+([,.;:!?])/g, '$1')
+    .replace(/[ \t]{2,}/g, ' ')
+    .trim();
+}
+
 export function previewItalianVoice(
   voice: SpeechSynthesisVoice | null,
   sampleText: string,
@@ -353,7 +383,7 @@ export function previewItalianVoice(
   try {
     const synth = window.speechSynthesis;
     synth.cancel();
-    const utterance = new SpeechSynthesisUtterance(sampleText);
+    const utterance = new SpeechSynthesisUtterance(prepareTextForSpeech(sampleText));
     utterance.voice = voice;
     utterance.lang = voice.lang || 'it-IT';
     utterance.pitch = clampVoicePitch(profile.pitch, DEFAULT_VOICE_PROFILE.pitch);
@@ -396,7 +426,9 @@ export function speakDialogueLine(
       return false;
     }
 
-    const utterance = new SpeechSynthesisUtterance(text);
+    const spokenText = prepareTextForSpeech(text);
+    if (!spokenText) return false;
+    const utterance = new SpeechSynthesisUtterance(spokenText);
     utterance.voice = italianVoice;
     utterance.lang = italianVoice.lang || 'it-IT';
     utterance.pitch = clampVoicePitch(profile.pitch, DEFAULT_VOICE_PROFILE.pitch);
@@ -407,3 +439,66 @@ export function speakDialogueLine(
     return false;
   }
 }
+
+export function speakEntryNarration(
+  text: string,
+  options?: {
+    rate?: number;
+    pitch?: number;
+    userAssignments?: Record<string, string>;
+    tuningOverrides?: Record<string, CharacterVoiceOverride>;
+    onEnd?: () => void;
+  }
+): boolean {
+  if (!text.trim()) return false;
+  if (
+    typeof window === 'undefined' ||
+    !('speechSynthesis' in window) ||
+    typeof SpeechSynthesisUtterance === 'undefined'
+  ) {
+    return false;
+  }
+
+  try {
+    const synth = window.speechSynthesis;
+    const voices = synth.getVoices();
+    const effectiveProfile = resolveEffectiveVoiceProfile(
+      CHARACTER_VOICE_PROFILES.narratore,
+      options?.tuningOverrides
+    );
+    const italianVoices = getSortedItalianVoices(voices);
+    const explicitKey = options?.userAssignments?.narratore;
+    const explicitVoice = findVoiceByKey(italianVoices, explicitKey);
+    const googleNaturalVoice =
+      italianVoices.find(
+        (v) => /google/i.test(v.name || '') && inferItalianVoiceGender(v) === 'female'
+      ) ??
+      italianVoices.find((v) => /google/i.test(v.name || '')) ??
+      italianVoices.find((v) => inferItalianVoiceGender(v) === 'female') ??
+      italianVoices[0] ??
+      null;
+    const chosenVoice = explicitVoice ?? googleNaturalVoice;
+
+    const spokenText = prepareTextForSpeech(text);
+    if (!spokenText) return false;
+    synth.cancel();
+    const utterance = new SpeechSynthesisUtterance(spokenText);
+    if (chosenVoice) {
+      utterance.voice = chosenVoice;
+      utterance.lang = chosenVoice.lang || 'it-IT';
+    } else {
+      utterance.lang = 'it-IT';
+    }
+    utterance.rate = clampVoiceRate(options?.rate ?? effectiveProfile.rate, effectiveProfile.rate);
+    utterance.pitch = clampVoicePitch(options?.pitch ?? effectiveProfile.pitch, effectiveProfile.pitch);
+    if (options?.onEnd) {
+      utterance.onend = options.onEnd;
+      utterance.onerror = options.onEnd;
+    }
+    synth.speak(utterance);
+    return true;
+  } catch {
+    return false;
+  }
+}
+

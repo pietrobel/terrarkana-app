@@ -1,5 +1,18 @@
-import React from 'react';
-import { Eye, Maximize2, MessageSquare, Settings, Sparkles, Volume2, X } from 'lucide-react';
+import React, { useState } from 'react';
+import {
+  BookOpen,
+  ClipboardCheck,
+  Download,
+  Eye,
+  Maximize2,
+  MessageSquare,
+  Settings,
+  Sparkles,
+  Volume2,
+  X,
+} from 'lucide-react';
+import { buildWalkthroughDocument } from '../data/walkthroughGenerator.ts';
+import { downloadWalkthroughPdf } from '../utils/walkthroughPdf.ts';
 import { TerrarkanaSettings, TextSpeed } from '../types.ts';
 
 interface SettingsModalProps {
@@ -7,6 +20,7 @@ interface SettingsModalProps {
   isFullscreen: boolean;
   onUpdateSettings: (patch: Partial<TerrarkanaSettings>) => void;
   onToggleFullscreen: () => void;
+  onOpenVerification?: (tab: 'verifica' | 'walkthrough') => void;
   onClose: () => void;
 }
 
@@ -21,8 +35,20 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   isFullscreen,
   onUpdateSettings,
   onToggleFullscreen,
+  onOpenVerification,
   onClose,
 }) => {
+  const [pdfStatus, setPdfStatus] = useState<string | null>(null);
+
+  const handleDownloadWalkthroughPdf = () => {
+    try {
+      const doc = buildWalkthroughDocument();
+      const { pageCount } = downloadWalkthroughPdf(doc);
+      setPdfStatus(`PDF scaricato: ${pageCount} pagine`);
+    } catch {
+      setPdfStatus('Errore durante la creazione del PDF.');
+    }
+  };
   return (
     <div
       role="dialog"
@@ -183,6 +209,69 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             >
               {isFullscreen ? 'Esci' : 'Attiva'}
             </button>
+          </section>
+
+          {/* Area Docente: Modalità Verifica e Walkthrough PDF con pulsanti dedicati */}
+          <section
+            data-testid="settings-teacher-section"
+            className="rounded-[1.4cqh] bg-slate-950/90 border border-amber-500/45 p-[1.6cqw] space-y-[1.1cqh]"
+          >
+            <div className="space-y-[0.35cqh]">
+              <div className="flex flex-wrap items-center justify-between gap-[0.7cqw]">
+                <div className="flex items-center gap-[0.7cqw] text-[2.25cqh] font-bold text-amber-200">
+                  <BookOpen className="w-[2.3cqh] h-[2.3cqh] text-amber-300" aria-hidden="true" />
+                  <span>Area Docente — Verifica e Walkthrough</span>
+                </div>
+                {pdfStatus && (
+                  <span
+                    role="status"
+                    data-testid="settings-walkthrough-pdf-status"
+                    className="text-[1.75cqh] font-semibold text-emerald-300"
+                  >
+                    {pdfStatus}
+                  </span>
+                )}
+              </div>
+              <p className="text-[1.9cqh] text-slate-400">
+                Apri il pannello di verifica, consulta il walkthrough con le soluzioni oppure scarica subito il PDF. Non visibile durante la partita dello studente.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-[0.9cqw]">
+              {onOpenVerification && (
+                <>
+                  <button
+                    type="button"
+                    data-testid="settings-open-verification-btn"
+                    onClick={() => onOpenVerification('verifica')}
+                    className="min-h-[6.2cqh] px-[1.4cqw] rounded-[1.1cqh] bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-100 font-bold text-[1.95cqh] flex items-center gap-[0.5cqw] cursor-pointer"
+                  >
+                    <ClipboardCheck className="w-[2.1cqh] h-[2.1cqh] text-sky-300" aria-hidden="true" />
+                    <span>Modalità Verifica</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    data-testid="settings-open-walkthrough-btn"
+                    onClick={() => onOpenVerification('walkthrough')}
+                    className="min-h-[6.2cqh] px-[1.4cqw] rounded-[1.1cqh] bg-slate-800 hover:bg-slate-700 border border-amber-400/60 text-amber-100 font-bold text-[1.95cqh] flex items-center gap-[0.5cqw] cursor-pointer"
+                  >
+                    <BookOpen className="w-[2.1cqh] h-[2.1cqh] text-amber-300" aria-hidden="true" />
+                    <span>Apri Walkthrough</span>
+                  </button>
+                </>
+              )}
+
+              <button
+                type="button"
+                data-testid="settings-download-walkthrough-pdf-btn"
+                onClick={handleDownloadWalkthroughPdf}
+                className="min-h-[6.2cqh] px-[1.5cqw] rounded-[1.1cqh] bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-[1.95cqh] flex items-center gap-[0.5cqw] cursor-pointer shadow"
+              >
+                <Download className="w-[2.1cqh] h-[2.1cqh]" aria-hidden="true" />
+                <span>Scarica PDF</span>
+              </button>
+            </div>
           </section>
         </div>
       </div>

@@ -29,6 +29,7 @@ import { DiaryModal } from './terrarkana/components/DiaryModal.tsx';
 import { InventoryModal } from './terrarkana/components/InventoryModal.tsx';
 import { DialogueBox } from './terrarkana/components/DialogueBox.tsx';
 import { MapModal } from './terrarkana/components/MapModal.tsx';
+import { ChoraSanctuarySurface } from './terrarkana/components/ChoraSanctuarySurface.tsx';
 import { TerrarkanaSceneView } from './terrarkana/three/TerrarkanaSceneView.tsx';
 import {
   InWorldGamePayload,
@@ -41,9 +42,18 @@ import { soundFx } from './core/sound.ts';
 import { stopSpeech, unlockSpeechFromUserGesture } from './terrarkana/speech.ts';
 import { ensureSpriteManifestLoaded } from './terrarkana/spriteRegistry.ts';
 import { getAdventureById } from './terrarkana/data/adventures.ts';
+import { PreludioProtagonistModal } from './terrarkana/components/PreludioProtagonistModal.tsx';
+import { LumeniaFinaleModal } from './terrarkana/components/LumeniaFinaleModal.tsx';
 import {
+  LUMENIA_FINALE_UNLOCKED_FLAG,
   PRELUDIO_COMPLETED_FLAG,
+  applyLumeniaFinale,
   applyPreludioCompletion,
+  buildTimoPreludioCompanion,
+  getPreludioProtagonistId,
+  isPreludioFinaleUnlocked,
+  isPreludioProtagonistLocked,
+  lockPreludioProtagonist,
 } from './terrarkana/data/preludio.ts';
 import {
   completeVerificationEntry,
@@ -57,10 +67,11 @@ import {
   MAIN_PUZZLE_REWARD_COINS,
   getChoraCompletedFlag,
   getChoraCompletionFeedback,
+  isChoraGameFullyCompleted,
   isChoraSanctuaryCompleted,
 } from './terrarkana/data/chora.ts';
 import { getItemDef } from './terrarkana/data/items.ts';
-import { getCharacterDialogue } from './terrarkana/data/dialogues.ts';
+import { getCharacterDialogue, getDialogueReminderLine } from './terrarkana/data/dialogues.ts';
 import { getPuzzleById, isPuzzleAnswerCorrect, normalizePuzzleAnswer } from './terrarkana/data/puzzles.ts';
 import {
   PlaceExerciseSlot,
@@ -89,30 +100,37 @@ import {
   getStartingPlaceForAdventure,
   getViewpoint,
 } from './terrarkana/data/places.ts';
+import { placeCompanionOnPanoramaRing } from './terrarkana/data/panorama360.ts';
 import {
   EXERCISE_MASTERY_REWARD_COINS,
-  addCoins,
-  collectSceneObject,
+  addCoinsForAdventure,
+  addInventoryItemForAdventure,
+  collectSceneObjectForAdventure,
   completePlaceExerciseSlot,
-  completePuzzle,
-  consumeInventoryItem,
+  completePuzzleForAdventure,
+  consumeInventoryItemForAdventure,
   deleteSlot,
-  grantInventoryItem,
+  getCoinsForAdventure,
+  getInventoryItemsForAdventure,
+  getItemAdventureId,
   loadFromSlot,
   loadTerrarkanaSave,
   makeExerciseDraftKey,
   markChoraFreeTripUsed,
+  markDialogueCompleted,
   recordChoraStageSolved,
   recordPlaceVisit,
+  recordViewpointVisit,
   resetTerrarkanaSave,
   saveChoraStageDraft,
+  saveCompleteState,
   saveExerciseDraft,
   savePuzzleProgress,
   saveTerrarkanaSave,
   saveToSlot,
   setActiveProtagonist,
-  setObjectState,
-  spendCoins,
+  setObjectStateForAdventure,
+  spendCoinsForAdventure,
   unlockStoryFlag,
   updateChoraGameLocation,
   updateChoraHintState,
@@ -137,6 +155,12 @@ function resolveResumePlaceForAdventure(
   save: TerrarkanaSaveData,
   adventureId: AdventureId
 ) {
+  if (save.lastPlaceId) {
+    const direct = getPlaceById(save.lastPlaceId);
+    if (direct && direct.adventureId === adventureId) {
+      return direct;
+    }
+  }
   const advPlaces = PLACES.filter(
     (p) => p.adventureId === adventureId && save.visitedPlaces.includes(p.id)
   );
@@ -168,6 +192,7 @@ interface CompletionBannerData {
     quote: string;
   };
   showOpenTower?: boolean;
+  showOpenLumeniaFinale?: boolean;
 }
 
 export default function App() {
@@ -176,6 +201,8 @@ export default function App() {
   saveDataRef.current = saveData;
   const [screen, setScreen] = useState<'entry' | 'menu' | 'world'>('entry');
   const [menuModal, setMenuModal] = useState<'none' | 'settings' | 'voices' | 'saves' | 'tower' | 'preludio'>('none');
+  const [showPreludioProtagonistChoice, setShowPreludioProtagonistChoice] = useState<boolean>(false);
+  const [showLumeniaFinale, setShowLumeniaFinale] = useState<boolean>(false);
   const [showFinaleSequence, setShowFinaleSequence] = useState<boolean>(false);
   const [isFullscreen, setIsFullscreen] = useState<boolean>(() =>
     typeof document !== 'undefined' ? Boolean(document.fullscreenElement) : false
@@ -187,6 +214,10 @@ export default function App() {
   const [activeViewpointId, setActiveViewpointId] = useState<string>(
     () => getStartingPlaceForAdventure('numeralia').initialViewpointId
   );
+  const [previousViewpointTarget, setPreviousViewpointTarget] = useState<{
+    placeId: string;
+    viewpointId: string;
+  } | null>(null);
   const [inspectedObject, setInspectedObject] = useState<SceneObjectData | null>(null);
   const [activeCharacterId, setActiveCharacterId] = useState<string | null>(null);
   const [dialogueInitialNodeOverride, setDialogueInitialNodeOverride] = useState<string | undefined>(undefined);
@@ -209,8 +240,27 @@ export default function App() {
   const [inWorldError, setInWorldError] = useState<string | null>(null);
   const [inWorldStatus, setInWorldStatus] = useState<string | null>(null);
   const [showTeacherVerification, setShowTeacherVerification] = useState<boolean>(false);
+  const [teacherVerificationInitialTab, setTeacherVerificationInitialTab] = useState<'verifica' | 'walkthrough'>('verifica');
   const transitionTimerRef = useRef<number | null>(null);
   const pwa = usePwaManager();
+
+  const worldPosRef = useRef<{
+    screen: 'entry' | 'menu' | 'world';
+    adventureId: AdventureId;
+    placeId: string;
+    viewpointId: string;
+  }>({
+    screen,
+    adventureId: activeAdventureId,
+    placeId: activePlaceId,
+    viewpointId: activeViewpointId,
+  });
+  worldPosRef.current = {
+    screen,
+    adventureId: activeAdventureId,
+    placeId: activePlaceId,
+    viewpointId: activeViewpointId,
+  };
 
   useEffect(() => {
     void ensureSpriteManifestLoaded();
@@ -219,6 +269,30 @@ export default function App() {
   useEffect(() => {
     saveTerrarkanaSave(saveData);
   }, [saveData]);
+
+  // Salvataggio automatico quando il giocatore chiude o lascia la pagina
+  useEffect(() => {
+    const flushAutoSave = () => {
+      const pos = worldPosRef.current;
+      if (pos.screen === 'world') {
+        const snapshot = saveCompleteState(
+          saveDataRef.current,
+          pos.adventureId,
+          pos.placeId,
+          pos.viewpointId
+        );
+        saveTerrarkanaSave(snapshot);
+      } else {
+        saveTerrarkanaSave(saveDataRef.current);
+      }
+    };
+    window.addEventListener('beforeunload', flushAutoSave);
+    window.addEventListener('pagehide', flushAutoSave);
+    return () => {
+      window.removeEventListener('beforeunload', flushAutoSave);
+      window.removeEventListener('pagehide', flushAutoSave);
+    };
+  }, []);
 
   useEffect(() => {
     const onFullscreenChange = () => {
@@ -245,6 +319,7 @@ export default function App() {
         (e.ctrlKey && e.altKey && e.code === 'KeyV')
       ) {
         e.preventDefault();
+        setTeacherVerificationInitialTab('verifica');
         setShowTeacherVerification((prev) => !prev);
         return;
       }
@@ -335,6 +410,13 @@ export default function App() {
     setViewpointExitPos(null);
     setLookAtExitTarget(null);
 
+    // Salvataggio automatico all'uscita dal luogo attuale
+    setSaveData((prev) => {
+      const flushed = saveCompleteState(prev, activeAdventureId, activePlaceId, activeViewpointId);
+      saveTerrarkanaSave(flushed);
+      return flushed;
+    });
+
     if (exitPosition) {
       setExitApproach({ position: exitPosition, nonce: Date.now() });
     }
@@ -344,10 +426,21 @@ export default function App() {
       setFadeOpaque(true);
       transitionTimerRef.current = window.setTimeout(() => {
         setExitApproach(null);
+        if (adventureId !== activeAdventureId) {
+          setSelectedItemId(null);
+        }
+        setPreviousViewpointTarget({
+          placeId: activePlaceId,
+          viewpointId: activeViewpointId,
+        });
         setActiveAdventureId(adventureId);
         setActivePlaceId(targetPlaceId);
         setActiveViewpointId(targetViewpointId);
-        setSaveData((prev) => recordPlaceVisit(prev, adventureId, targetPlaceId));
+        setSaveData((prev) => {
+          const updated = recordPlaceVisit(prev, adventureId, targetPlaceId, targetViewpointId);
+          saveTerrarkanaSave(updated);
+          return updated;
+        });
         if (arrivalNotice) {
           setActionFeedback(arrivalNotice);
         }
@@ -359,8 +452,10 @@ export default function App() {
     }, exitPosition ? 170 : 0);
   };
 
-  const handleSelectAdventure = (adventureId: AdventureId) => {
+  const enterAdventureWorld = (adventureId: AdventureId) => {
     const startPlace = getStartingPlaceForAdventure(adventureId);
+    setSelectedItemId(null);
+    setPreviousViewpointTarget(null);
     setActiveAdventureId(adventureId);
     setActivePlaceId(startPlace.id);
     setActiveViewpointId(startPlace.initialViewpointId);
@@ -372,17 +467,56 @@ export default function App() {
     setCompletionBanner(null);
     setActiveOverlay('none');
     setMenuModal('none');
+    setShowPreludioProtagonistChoice(false);
     setFadeOpaque(false);
-    setSaveData((prev) => recordPlaceVisit(prev, adventureId, startPlace.id));
+    setSaveData((prev) => {
+      const updated = recordPlaceVisit(prev, adventureId, startPlace.id, startPlace.initialViewpointId);
+      saveTerrarkanaSave(updated);
+      return updated;
+    });
     setScreen('world');
+  };
+
+  const handleSelectAdventure = (adventureId: AdventureId) => {
+    if (
+      adventureId === 'preludio' &&
+      !isPreludioProtagonistLocked(saveDataRef.current)
+    ) {
+      setMenuModal('none');
+      setShowPreludioProtagonistChoice(true);
+      return;
+    }
+    enterAdventureWorld(adventureId);
+  };
+
+  const handleConfirmPreludioProtagonist = (protagonistId: ProtagonistId) => {
+    setSaveData((prev) => {
+      const updated = lockPreludioProtagonist(prev, protagonistId);
+      saveTerrarkanaSave(updated);
+      return updated;
+    });
+    enterAdventureWorld('preludio');
   };
 
   const handleContinueFromSave = (targetSave: TerrarkanaSaveData) => {
     const advId = targetSave.lastAdventureId ?? 'numeralia';
+    if (advId === 'preludio' && !isPreludioProtagonistLocked(targetSave)) {
+      setMenuModal('none');
+      setShowPreludioProtagonistChoice(true);
+      return;
+    }
     const resumePlace = resolveResumePlaceForAdventure(targetSave, advId);
+    const savedVpExists =
+      Boolean(targetSave.lastViewpointId) &&
+      targetSave.lastPlaceId === resumePlace.id &&
+      resumePlace.viewpoints.some((vp) => vp.id === targetSave.lastViewpointId);
+    const resumeViewpointId = savedVpExists
+      ? targetSave.lastViewpointId!
+      : resumePlace.initialViewpointId;
+    setSelectedItemId(null);
     setActiveAdventureId(advId);
     setActivePlaceId(resumePlace.id);
-    setActiveViewpointId(resumePlace.initialViewpointId);
+    setActiveViewpointId(resumeViewpointId);
     setInspectedObject(null);
     setActiveCharacterId(null);
     setFocusedObjectId(null);
@@ -391,13 +525,72 @@ export default function App() {
     setCompletionBanner(null);
     setActiveOverlay('none');
     setMenuModal('none');
+    setShowPreludioProtagonistChoice(false);
     setFadeOpaque(false);
-    setSaveData((prev) => recordPlaceVisit(prev, advId, resumePlace.id));
+    setSaveData((prev) => {
+      const updated = recordPlaceVisit(prev, advId, resumePlace.id, resumeViewpointId);
+      saveTerrarkanaSave(updated);
+      return updated;
+    });
     setScreen('world');
+  };
+
+  const handleSaveCompleteState = useCallback(() => {
+    setSaveData((prev) => {
+      const saved = saveCompleteState(prev, activeAdventureId, activePlaceId, activeViewpointId);
+      saveTerrarkanaSave(saved);
+      return saved;
+    });
+  }, [activeAdventureId, activePlaceId, activeViewpointId]);
+
+  const handleRestartToEntry = () => {
+    stopSpeech();
+    if (screen === 'world') {
+      const saved = saveCompleteState(
+        saveDataRef.current,
+        activeAdventureId,
+        activePlaceId,
+        activeViewpointId
+      );
+      saveTerrarkanaSave(saved);
+      setSaveData(saved);
+    }
+    setActiveOverlay('none');
+    setInspectedObject(null);
+    setActiveCharacterId(null);
+    setFocusedObjectId(null);
+    setActiveMapAdventureId(null);
+    setActionFeedback(null);
+    setCompletionBanner(null);
+    setMenuModal('none');
+    setShowPreludioProtagonistChoice(false);
+    setScreen('entry');
+  };
+
+  const handleNewGame = () => {
+    stopSpeech();
+    setSelectedItemId(null);
+    setInspectedObject(null);
+    setActiveCharacterId(null);
+    setFocusedObjectId(null);
+    setActiveMapAdventureId(null);
+    setActionFeedback(null);
+    setCompletionBanner(null);
+    setActiveOverlay('none');
+    setMenuModal('none');
+    setShowPreludioProtagonistChoice(false);
+    setSaveData((prev) => resetTerrarkanaSave(true, prev));
   };
 
   const handleGoToMainMenu = () => {
     stopSpeech();
+    if (screen === 'world') {
+      setSaveData((prev) => {
+        const flushed = saveCompleteState(prev, activeAdventureId, activePlaceId, activeViewpointId);
+        saveTerrarkanaSave(flushed);
+        return flushed;
+      });
+    }
     setActiveOverlay('none');
     setInspectedObject(null);
     setActiveCharacterId(null);
@@ -412,18 +605,20 @@ export default function App() {
   const handleCollectObject = (obj: SceneObjectData) => {
     if (!obj.portable || !obj.collectItemId) return;
     const itemDef = getItemDef(obj.collectItemId);
-    setSaveData((prev) => collectSceneObject(prev, obj.id, obj.collectItemId!));
+    setSaveData((prev) =>
+      collectSceneObjectForAdventure(prev, activeAdventureId, obj.id, obj.collectItemId!)
+    );
     setSelectedItemId(obj.collectItemId);
     setInspectedObject(null);
     setActionFeedback(
-      `Hai raccolto ${itemDef?.name ?? obj.name} e lo hai messo nell’inventario.`
+      `Hai raccolto ${itemDef?.name ?? obj.name} e lo hai messo nell’inventario di ${getAdventureById(activeAdventureId).name}.`
     );
   };
 
   const handleToggleObjectOpen = (obj: SceneObjectData) => {
     const currState = getObjectState(obj, saveData.objectStates);
     const nextState = currState === 'open' ? 'closed' : 'open';
-    setSaveData((prev) => setObjectState(prev, obj.id, nextState));
+    setSaveData((prev) => setObjectStateForAdventure(prev, activeAdventureId, obj.id, nextState));
     setActionFeedback(
       nextState === 'open' ? `Hai aperto ${obj.name}.` : `Hai richiuso ${obj.name}.`
     );
@@ -435,9 +630,15 @@ export default function App() {
 
     if (obj.acceptsItemId === itemId && obj.stateOnUseItem && currState !== obj.stateOnUseItem) {
       setSaveData((prev) => {
-        let next = setObjectState(prev, obj.id, obj.stateOnUseItem!, obj.rewardItemId);
+        let next = setObjectStateForAdventure(
+          prev,
+          activeAdventureId,
+          obj.id,
+          obj.stateOnUseItem!,
+          obj.rewardItemId
+        );
         if (obj.id === 'cofano_molo_numeralia') {
-          next = addCoins(next, 20);
+          next = addCoinsForAdventure(next, activeAdventureId, 20);
         }
         return next;
       });
@@ -446,6 +647,7 @@ export default function App() {
       } else {
         setSelectedItemId(null);
       }
+      setInspectedObject(null);
       setActionFeedback(
         obj.onUseItemDescription ?? `Hai usato ${itemDef?.name ?? itemId} su ${obj.name}!`
       );
@@ -461,8 +663,10 @@ export default function App() {
     (flagId: string, clueSummary?: string, grantsItemId?: string) => {
       setSaveData((prev) => {
         let next = unlockStoryFlag(prev, flagId, clueSummary);
-        if (grantsItemId && !next.inventoryItems.includes(grantsItemId)) {
-          next = grantInventoryItem(next, grantsItemId);
+        if (grantsItemId) {
+          const targetAdv =
+            activeAdventureId === 'chora' ? getItemAdventureId(grantsItemId) : activeAdventureId;
+          next = addInventoryItemForAdventure(next, targetAdv, grantsItemId);
         }
         return next;
       });
@@ -470,7 +674,7 @@ export default function App() {
         setSelectedItemId((curr) => curr ?? grantsItemId);
       }
     },
-    []
+    [activeAdventureId]
   );
 
   const handleDialogueChoiceEffects = useCallback(
@@ -478,13 +682,21 @@ export default function App() {
       setSaveData((prev) => {
         let next = prev;
         if (choice.consumesItemId) {
-          next = consumeInventoryItem(next, choice.consumesItemId);
+          const consumeAdv =
+            activeAdventureId === 'chora'
+              ? getItemAdventureId(choice.consumesItemId)
+              : activeAdventureId;
+          next = consumeInventoryItemForAdventure(next, consumeAdv, choice.consumesItemId);
         }
         if (choice.grantsItemId) {
-          next = grantInventoryItem(next, choice.grantsItemId);
+          const grantAdv =
+            activeAdventureId === 'chora'
+              ? getItemAdventureId(choice.grantsItemId)
+              : activeAdventureId;
+          next = addInventoryItemForAdventure(next, grantAdv, choice.grantsItemId);
         }
         if (choice.grantsCoins && choice.grantsCoins > 0) {
-          next = addCoins(next, choice.grantsCoins);
+          next = addCoinsForAdventure(next, activeAdventureId, choice.grantsCoins);
         }
         if (choice.unlocksFlag) {
           next = unlockStoryFlag(next, choice.unlocksFlag, choice.clueSummary);
@@ -503,7 +715,7 @@ export default function App() {
         );
       }
     },
-    [selectedItemId]
+    [selectedItemId, activeAdventureId]
   );
 
   const handlePuzzleProgressChange = useCallback(
@@ -513,29 +725,37 @@ export default function App() {
     []
   );
 
-  const handlePuzzleSolved = useCallback((puzzle: PuzzleData) => {
-    setSaveData((prev) => {
-      const firstSolve = !prev.solvedPuzzleIds.includes(puzzle.id);
-      let next = completePuzzle(prev, puzzle.id, puzzle.rewardItemId);
-      if (firstSolve) {
-        next = addCoins(next, MAIN_PUZZLE_REWARD_COINS);
-      }
-      if (puzzle.unlocksFlag) {
-        next = unlockStoryFlag(next, puzzle.unlocksFlag, puzzle.clueSummary);
-      }
-      return next;
-    });
-    soundFx.playVictoryFanfare();
-    setActionFeedback(`${puzzle.successFeedback} (+${MAIN_PUZZLE_REWARD_COINS} monete)`);
-  }, []);
+  const handlePuzzleSolved = useCallback(
+    (puzzle: PuzzleData) => {
+      setSaveData((prev) => {
+        const firstSolve = !prev.solvedPuzzleIds.includes(puzzle.id);
+        let next = completePuzzleForAdventure(
+          prev,
+          puzzle.adventureId,
+          puzzle.id,
+          puzzle.rewardItemId
+        );
+        if (firstSolve) {
+          next = addCoinsForAdventure(next, puzzle.adventureId, MAIN_PUZZLE_REWARD_COINS);
+        }
+        if (puzzle.unlocksFlag) {
+          next = unlockStoryFlag(next, puzzle.unlocksFlag, puzzle.clueSummary);
+        }
+        return next;
+      });
+      soundFx.playVictoryFanfare();
+      setActionFeedback(`${puzzle.successFeedback} (+${MAIN_PUZZLE_REWARD_COINS} monete)`);
+    },
+    []
+  );
 
   const handleChoraSanctuarySolved = useCallback((meta: ChoraGameMeta) => {
     const wasCompleted = Boolean(saveDataRef.current.storyFlags[getChoraCompletedFlag(meta.id)]);
     setSaveData((prev) => {
       const firstSolve = !prev.solvedPuzzleIds.includes(meta.puzzleId);
-      let next = completePuzzle(prev, meta.puzzleId);
+      let next = completePuzzleForAdventure(prev, 'chora', meta.puzzleId);
       if (firstSolve) {
-        next = addCoins(next, CHORA_SANCTUARY_REWARD_COINS);
+        next = addCoinsForAdventure(next, 'chora', CHORA_SANCTUARY_REWARD_COINS);
       }
       return next;
     });
@@ -617,9 +837,17 @@ export default function App() {
         adventureId,
         targetPlace?.name
       );
-      setSaveData((prev) =>
-        completePlaceExerciseSlot(prev, placeId, slotIndex, adventureId, targetPlace?.name).nextSave
-      );
+      setSaveData((prev) => {
+        let next = completePlaceExerciseSlot(prev, placeId, slotIndex, adventureId, targetPlace?.name).nextSave;
+        if (placeId === 'ponte_multipli' && previewRes.newlyCompletedNucleo) {
+          next = unlockStoryFlag(
+            next,
+            'ponte_multipli_levatoio_abbassato',
+            'Ponte dei Multipli: completato il livello di Ismara, il ponte levatoio si è abbassato aprendo l’uscita verso la Testata del Ponte!'
+          );
+        }
+        return next;
+      });
 
       if (previewRes.newlyCompletedNucleo || previewRes.newlyCompletedAdventureId) {
         soundFx.playVictoryFanfare();
@@ -631,12 +859,16 @@ export default function App() {
           previewRes.nextSave.inventoryItems,
           previewRes.nextSave.storyFlags
         );
+        const isLumeniaUnlockedNow = previewRes.newlyCompletedAdventureId === 'preludio';
         setCompletionBanner({
-          badge: `${targetPlace?.name ?? placeId} · Nucleo Completato`,
+          badge: isLumeniaUnlockedNow
+            ? 'Lumenia · Finale Sbloccato'
+            : `${targetPlace?.name ?? placeId} · Nucleo Completato`,
           characterName: effect?.characterName ?? 'Eldrin',
           portraitPath: effect?.portraitPath ?? 'assets/sprites/eldrin_ritratto.png',
-          worldChangeSummary:
-            effect?.worldChangeSummary ?? 'Il luogo ha ripreso luce e vitalità!',
+          worldChangeSummary: isLumeniaUnlockedNow
+            ? 'Hai completato i quattro luoghi del nucleo di Lumenia! Puoi aprire il finale della Lanterna.'
+            : effect?.worldChangeSummary ?? 'Il luogo ha ripreso luce e vitalità!',
           quote:
             effect?.completionQuote ??
             '«Hai completato tutte le prove principali di questo luogo!»',
@@ -649,6 +881,10 @@ export default function App() {
               }
             : undefined,
           showOpenTower: updatedTrama.allCollected,
+          showOpenLumeniaFinale:
+            isLumeniaUnlockedNow ||
+            (adventureId === 'preludio' &&
+              Boolean(previewRes.nextSave.storyFlags[LUMENIA_FINALE_UNLOCKED_FLAG])),
         });
       } else if (
         previewRes.newlyGrantedApprofondimentoItemId ||
@@ -710,7 +946,11 @@ export default function App() {
   const activePlace = getPlaceById(activePlaceId) ?? getStartingPlaceForAdventure(activeAdventureId);
   const activeViewpoint = getViewpoint(activePlace, activeViewpointId);
   const startingPlace = getStartingPlaceForAdventure(activeAdventureId);
-  const activeProtagonistDef = getProtagonistDef(saveData.activeProtagonist);
+  const isPreludioActive = activeAdventureId === 'preludio';
+  const currentProtagonistId: ProtagonistId = isPreludioActive
+    ? getPreludioProtagonistId(saveData) ?? saveData.activeProtagonist
+    : saveData.activeProtagonist;
+  const activeProtagonistDef = getProtagonistDef(currentProtagonistId);
 
   const aurelRevealed = Boolean(saveData.storyFlags['aurel_rivelato']);
   const effectiveViewpoint = useMemo(() => {
@@ -731,13 +971,31 @@ export default function App() {
     if (activeViewpoint.id !== activePlace.initialViewpointId) {
       return aurelRevealed ? { ...activeViewpoint, objects: transformedObjects } : activeViewpoint;
     }
-    const partnerObj = buildPartnerSceneObject(
-      saveData.activeProtagonist,
-      activePlace.partnerPosition
-    );
+    if (isPreludioActive) {
+      const hasTimoAlready = transformedObjects.some(
+        (obj) => obj.characterId === 'timo_preludio' || obj.characterId === 'timo'
+      );
+      if (hasTimoAlready) {
+        return { ...activeViewpoint, objects: transformedObjects };
+      }
+      const placed = placeCompanionOnPanoramaRing(activePlace.partnerPosition, activeViewpoint);
+      const timoObj = buildTimoPreludioCompanion(placed.position);
+      return {
+        ...activeViewpoint,
+        objects: [
+          ...transformedObjects,
+          { ...timoObj, rotationY: placed.rotationY, ringAngleDeg: placed.ringAngleDeg },
+        ],
+      };
+    }
+    const placed = placeCompanionOnPanoramaRing(activePlace.partnerPosition, activeViewpoint);
+    const partnerObj = buildPartnerSceneObject(saveData.activeProtagonist, placed.position);
     return {
       ...activeViewpoint,
-      objects: [...transformedObjects, partnerObj],
+      objects: [
+        ...transformedObjects,
+        { ...partnerObj, rotationY: placed.rotationY, ringAngleDeg: placed.ringAngleDeg },
+      ],
     };
   }, [
     activeViewpoint,
@@ -745,7 +1003,26 @@ export default function App() {
     activePlace.partnerPosition,
     saveData.activeProtagonist,
     aurelRevealed,
+    isPreludioActive,
   ]);
+
+  const activeAdventureItems = useMemo(
+    () => getInventoryItemsForAdventure(saveData, activeAdventureId),
+    [saveData.inventoryItems, saveData.inventoryItemsByAdventure, activeAdventureId]
+  );
+  const activeAdventureCoins = useMemo(
+    () => getCoinsForAdventure(saveData, activeAdventureId),
+    [saveData.coins, saveData.coinsByAdventure, saveData.lastAdventureId, activeAdventureId]
+  );
+  const lastSavePlaceName = useMemo(() => {
+    if (saveData.lastPlaceId) {
+      return getPlaceById(saveData.lastPlaceId)?.name;
+    }
+    if (saveData.lastAdventureId) {
+      return resolveResumePlaceForAdventure(saveData, saveData.lastAdventureId).name;
+    }
+    return undefined;
+  }, [saveData]);
 
   const hasActiveProgress =
     Boolean(saveData.lastAdventureId) && saveData.visitedPlaces.length > 0;
@@ -798,12 +1075,45 @@ export default function App() {
     saveData.exerciseProgressByPlace,
   ]);
 
+  // Se un salvataggio ha già completato il Ponte dei Multipli, assicura il ponte levatoio abbassato
+  useEffect(() => {
+    const ponteDone = isPlaceNucleoCompleted(
+      'ponte_multipli',
+      'numeralia',
+      saveData.exerciseProgressByPlace['ponte_multipli'],
+      saveData.storyFlags
+    );
+    if (ponteDone && !saveData.storyFlags['ponte_multipli_levatoio_abbassato']) {
+      setSaveData((prev) =>
+        unlockStoryFlag(
+          prev,
+          'ponte_multipli_levatoio_abbassato',
+          'Ponte dei Multipli: completato il livello di Ismara, il ponte levatoio si è abbassato aprendo l’uscita verso la Testata del Ponte!'
+        )
+      );
+    }
+  }, [saveData.exerciseProgressByPlace, saveData.storyFlags]);
+
+  const lockedExitIds = useMemo(
+    () =>
+      effectiveViewpoint.exits
+        .filter((ex) => Boolean(ex.requiresStoryFlag && !saveData.storyFlags[ex.requiresStoryFlag]))
+        .map((ex) => ex.id),
+    [effectiveViewpoint.exits, saveData.storyFlags]
+  );
+
   const handleIgniteTower = () => {
     if (!tramaProgress.allCollected) return;
     soundFx.playVictoryFanfare();
-    setSaveData((prev) =>
-      unlockStoryFlag(prev, TOWER_RESTORED_FLAG, TOWER_RESTORED_CLUE)
-    );
+    setSaveData((prev) => {
+      let next = unlockStoryFlag(prev, TOWER_RESTORED_FLAG, TOWER_RESTORED_CLUE);
+      next = unlockStoryFlag(
+        next,
+        'aurel_rivelato',
+        'Aurel (Viandante Grigio): durante il finale della Torre del Primo Legame ha abbassato il cappuccio e rivelato il suo vero nome.'
+      );
+      return next;
+    });
     setShowFinaleSequence(true);
   };
 
@@ -833,10 +1143,60 @@ export default function App() {
     );
   }, [focusedSceneObject?.exercisePlaceId, activePlace]);
 
+  const isObjectGameFunctionsDone = useCallback(
+    (obj: SceneObjectData): boolean => {
+      if (obj.choraGameId && CHORA_GAMES[obj.choraGameId]) {
+        return isChoraGameFullyCompleted(
+          obj.choraGameId,
+          saveData.choraProgress[obj.choraGameId]
+        );
+      }
+      const hasValidPuzzle = Boolean(obj.puzzleId && getPuzzleById(obj.puzzleId));
+      const hasValidExercises = Boolean(obj.exercisePlaceId);
+      if (!hasValidPuzzle && !hasValidExercises) {
+        return true;
+      }
+      const puzzleDone = !hasValidPuzzle || saveData.solvedPuzzleIds.includes(obj.puzzleId!);
+      let exercisesDone = true;
+      if (hasValidExercises) {
+        const targetPlace = getPlaceById(obj.exercisePlaceId!) ?? activePlace;
+        const deck = getPlaceExerciseDeck(obj.exercisePlaceId!, targetPlace.adventureId);
+        const solvedSlots = saveData.exerciseProgressByPlace[obj.exercisePlaceId!] ?? [];
+        exercisesDone = deck.length > 0 && deck.every((s) => solvedSlots.includes(s.slotIndex));
+      }
+      return puzzleDone && exercisesDone;
+    },
+    [
+      activePlace,
+      saveData.choraProgress,
+      saveData.solvedPuzzleIds,
+      saveData.storyFlags,
+      saveData.exerciseProgressByPlace,
+    ]
+  );
+
+  const isGameObjectExhausted = useCallback(
+    (obj: SceneObjectData): boolean => {
+      if (obj.kind === 'sprite_character') return false;
+      const hasChora = Boolean(obj.choraGameId && CHORA_GAMES[obj.choraGameId]);
+      const hasValidPuzzle = Boolean(obj.puzzleId && getPuzzleById(obj.puzzleId));
+      const hasValidExercises = Boolean(obj.exercisePlaceId);
+      const hasItemReceiver = Boolean(obj.acceptsItemId && obj.stateOnUseItem);
+      if (!hasChora && !hasValidPuzzle && !hasValidExercises && !hasItemReceiver) {
+        return false;
+      }
+      const gamesDone = isObjectGameFunctionsDone(obj);
+      const itemDone =
+        !hasItemReceiver || getObjectState(obj, saveData.objectStates) === obj.stateOnUseItem;
+      return gamesDone && itemDone;
+    },
+    [isObjectGameFunctionsDone, saveData.objectStates]
+  );
+
   const focusedUsableItemAction = useMemo(() => {
     if (
       !focusedSceneObject?.acceptsItemId ||
-      !saveData.inventoryItems.includes(focusedSceneObject.acceptsItemId) ||
+      !activeAdventureItems.includes(focusedSceneObject.acceptsItemId) ||
       focusedObjectState === focusedSceneObject.stateOnUseItem
     ) {
       return undefined;
@@ -848,7 +1208,7 @@ export default function App() {
       itemName: itemDef?.name ?? itemId,
       onUse: () => handleUseItemOnObject(focusedSceneObject, itemId),
     };
-  }, [focusedSceneObject, focusedObjectState, saveData.inventoryItems]);
+  }, [focusedSceneObject, focusedObjectState, activeAdventureItems]);
 
   // Inizializza stato console 3D quando si mette a fuoco un nuovo oggetto di gioco
   useEffect(() => {
@@ -876,7 +1236,8 @@ export default function App() {
       return;
     }
     const puz = focusedSceneObject.puzzleId ? getPuzzleById(focusedSceneObject.puzzleId) : undefined;
-    if (puz) {
+    const puzSolved = Boolean(puz && saveDataRef.current.solvedPuzzleIds.includes(puz.id));
+    if (puz && !puzSolved) {
       setInWorldMode('puzzle');
       const draft = saveDataRef.current.puzzleProgress[puz.id]?.input;
       setInWorldInput(
@@ -888,51 +1249,30 @@ export default function App() {
       return;
     }
     if (focusedSceneObject.exercisePlaceId) {
+      const targetPlace = getPlaceById(focusedSceneObject.exercisePlaceId) ?? activePlace;
+      const deck = getPlaceExerciseDeck(focusedSceneObject.exercisePlaceId, targetPlace.adventureId);
+      const solvedSlots = saveDataRef.current.exerciseProgressByPlace[focusedSceneObject.exercisePlaceId] ?? [];
+      const firstUnsolvedIdx = deck.findIndex((s) => !solvedSlots.includes(s.slotIndex));
+      const startIdx = firstUnsolvedIdx >= 0 ? firstUnsolvedIdx : 0;
       setInWorldMode('exercises');
-      const exKey = makeExerciseDraftKey(focusedSceneObject.exercisePlaceId, 0);
+      setInWorldSlotIdx(startIdx);
+      const exKey = makeExerciseDraftKey(focusedSceneObject.exercisePlaceId, startIdx);
       setInWorldInput(saveDataRef.current.exerciseDrafts[exKey] ?? '');
       return;
     }
     setInWorldInput('');
   }, [focusedSceneObject?.id]);
 
-  // Identifica gli oggetti già risolti nella vista corrente per trasformarli visivamente in 3D
+  // Identifica gli oggetti già risolti/esauriti nella vista corrente per trasformarli visivamente in 3D
   const solvedObjectIds = useMemo(() => {
     const out: string[] = [];
     for (const obj of effectiveViewpoint.objects) {
-      const puzSolved = Boolean(obj.puzzleId && saveData.solvedPuzzleIds.includes(obj.puzzleId));
-      const exSolved = Boolean(
-        obj.exercisePlaceId &&
-          isPlaceNucleoCompleted(
-            obj.exercisePlaceId,
-            (getPlaceById(obj.exercisePlaceId) ?? activePlace).adventureId,
-            saveData.exerciseProgressByPlace[obj.exercisePlaceId],
-            saveData.storyFlags
-          )
-      );
-      const choraSolved = Boolean(
-        obj.choraGameId &&
-          CHORA_GAMES[obj.choraGameId] &&
-          isChoraSanctuaryCompleted(
-            obj.choraGameId,
-            saveData.choraProgress[obj.choraGameId],
-            saveData.solvedPuzzleIds,
-            saveData.storyFlags
-          )
-      );
-      if (puzSolved || exSolved || choraSolved) {
+      if (isGameObjectExhausted(obj)) {
         out.push(obj.id);
       }
     }
     return out;
-  }, [
-    effectiveViewpoint.objects,
-    activePlace,
-    saveData.solvedPuzzleIds,
-    saveData.exerciseProgressByPlace,
-    saveData.choraProgress,
-    saveData.storyFlags,
-  ]);
+  }, [effectiveViewpoint.objects, isGameObjectExhausted]);
 
   const inWorldPayload = useMemo<InWorldGamePayload | null>(() => {
     if (!focusedSceneObject) return null;
@@ -954,11 +1294,17 @@ export default function App() {
         )
       : false;
 
+    const puzzleSolvedNow = Boolean(activePuzzle && saveData.solvedPuzzleIds.includes(activePuzzle.id));
+    const exSolvedList = exPlaceId ? saveData.exerciseProgressByPlace[exPlaceId] ?? [] : [];
+    const exercisesAllSolvedNow =
+      focusedExerciseDeck.length > 0 &&
+      focusedExerciseDeck.every((s) => exSolvedList.includes(s.slotIndex));
+
     const mode: 'puzzle' | 'exercises' | 'chora' = hasChora
       ? 'chora'
-      : inWorldMode === 'puzzle' && hasPuz
+      : inWorldMode === 'puzzle' && hasPuz && !puzzleSolvedNow
         ? 'puzzle'
-        : hasEx
+        : hasEx && !exercisesAllSolvedNow
           ? 'exercises'
           : 'puzzle';
 
@@ -1049,25 +1395,37 @@ export default function App() {
         return;
       }
       if (controlId === 'tab_puzzle') {
+        if (!activePuzzle || saveDataRef.current.solvedPuzzleIds.includes(activePuzzle.id)) {
+          return;
+        }
         setInWorldMode('puzzle');
-        const draft = activePuzzle ? saveDataRef.current.puzzleProgress[activePuzzle.id]?.input : '';
+        const draft = saveDataRef.current.puzzleProgress[activePuzzle.id]?.input;
         setInWorldInput(draft ?? '');
         return;
       }
       if (controlId === 'tab_exercises') {
-        setInWorldMode('exercises');
         const exId = focusedSceneObject.exercisePlaceId;
-        const draft = exId
-          ? saveDataRef.current.exerciseDrafts[makeExerciseDraftKey(exId, inWorldSlotIdx)]
-          : '';
+        if (!exId) return;
+        const solvedSlots = saveDataRef.current.exerciseProgressByPlace[exId] ?? [];
+        const firstUnsolvedIdx = focusedExerciseDeck.findIndex((s) => !solvedSlots.includes(s.slotIndex));
+        if (firstUnsolvedIdx < 0) return;
+        setInWorldMode('exercises');
+        setInWorldSlotIdx(firstUnsolvedIdx);
+        const draft = saveDataRef.current.exerciseDrafts[makeExerciseDraftKey(exId, firstUnsolvedIdx)];
         setInWorldInput(draft ?? '');
         return;
       }
       if (controlId.startsWith('slot_')) {
         const idx = Number(controlId.replace('slot_', ''));
         if (!Number.isNaN(idx) && idx >= 0 && idx < focusedExerciseDeck.length) {
-          setInWorldSlotIdx(idx);
           const exId = focusedSceneObject.exercisePlaceId;
+          const targetSlot = focusedExerciseDeck[idx];
+          const solvedSlots = exId ? saveDataRef.current.exerciseProgressByPlace[exId] ?? [] : [];
+          if (targetSlot && solvedSlots.includes(targetSlot.slotIndex)) {
+            setInWorldStatus(`La prova ${targetSlot.slotNumber} è già completata.`);
+            return;
+          }
+          setInWorldSlotIdx(idx);
           const draft = exId
             ? saveDataRef.current.exerciseDrafts[makeExerciseDraftKey(exId, idx)]
             : '';
@@ -1104,7 +1462,8 @@ export default function App() {
         if (picked && normalizePuzzleAnswer(picked) === normalizePuzzleAnswer(ch.answer)) {
           soundFx.playCorrectChime();
           handleChoraStageSolved(inWorldPayload.choraGameId, lvlIdx + 1, stgIdx);
-          setInWorldStatus('Risposta esatta! Prova del santuario completata.');
+          setFocusedObjectId(null);
+          setActionFeedback('Prova del santuario completata! Questo oggetto ora è esaurito.');
         } else {
           soundFx.playWrongBuzzer();
           setInWorldError(`"${picked ?? ''}" non è esatto. Leggi la spinta e riprova.`);
@@ -1222,9 +1581,26 @@ export default function App() {
           return;
         }
         if (inWorldPayload.mode === 'puzzle' && activePuzzle) {
+          if (saveDataRef.current.solvedPuzzleIds.includes(activePuzzle.id)) {
+            return;
+          }
           if (isPuzzleAnswerCorrect(activePuzzle, val)) {
             handlePuzzleSolved(activePuzzle);
-            setInWorldStatus(activePuzzle.successFeedback);
+            const exId = focusedSceneObject.exercisePlaceId;
+            const solvedSlots = exId ? saveDataRef.current.exerciseProgressByPlace[exId] ?? [] : [];
+            const nextUnsolvedIdx = focusedExerciseDeck.findIndex(
+              (s) => !solvedSlots.includes(s.slotIndex)
+            );
+            if (exId && nextUnsolvedIdx >= 0) {
+              setInWorldMode('exercises');
+              setInWorldSlotIdx(nextUnsolvedIdx);
+              const draft =
+                saveDataRef.current.exerciseDrafts[makeExerciseDraftKey(exId, nextUnsolvedIdx)] ?? '';
+              setInWorldInput(draft);
+              setInWorldStatus(`${activePuzzle.successFeedback} Ora prosegui con le prove rimaste.`);
+            } else {
+              setFocusedObjectId(null);
+            }
           } else {
             soundFx.playWrongBuzzer();
             setInWorldError('Non è il valore esatto: leggi la spinta e riprova.');
@@ -1236,12 +1612,38 @@ export default function App() {
           return;
         }
         if (inWorldPayload.mode === 'exercises' && focusedSceneObject.exercisePlaceId) {
+          const exId = focusedSceneObject.exercisePlaceId;
           const slot = focusedExerciseDeck[inWorldSlotIdx];
           if (!slot) return;
+          const prevSolved = saveDataRef.current.exerciseProgressByPlace[exId] ?? [];
+          if (prevSolved.includes(slot.slotIndex)) {
+            return;
+          }
           if (checkExerciseAnswer(slot.puzzle, val)) {
             soundFx.playCorrectChime();
-            handleExerciseSlotSolved(focusedSceneObject.exercisePlaceId, slot.slotIndex, slot);
-            setInWorldStatus(`Prova ${slot.slotNumber} completata!`);
+            handleExerciseSlotSolved(exId, slot.slotIndex, slot);
+            const nextSolvedSet = new Set([...prevSolved, slot.slotIndex]);
+            const nextUnsolvedIdx = focusedExerciseDeck.findIndex(
+              (s) => !nextSolvedSet.has(s.slotIndex)
+            );
+            if (nextUnsolvedIdx >= 0) {
+              setInWorldSlotIdx(nextUnsolvedIdx);
+              const draft =
+                saveDataRef.current.exerciseDrafts[makeExerciseDraftKey(exId, nextUnsolvedIdx)] ?? '';
+              setInWorldInput(draft);
+              setInWorldStatus(
+                `Prova ${slot.slotNumber} completata! Passiamo alla prova ${focusedExerciseDeck[nextUnsolvedIdx].slotNumber}.`
+              );
+            } else if (activePuzzle && !saveDataRef.current.solvedPuzzleIds.includes(activePuzzle.id)) {
+              setInWorldMode('puzzle');
+              setInWorldInput(saveDataRef.current.puzzleProgress[activePuzzle.id]?.input ?? '');
+              setInWorldStatus('Tutte le prove completate! Ora resta l’enigma dell’oggetto.');
+            } else {
+              setFocusedObjectId(null);
+              setActionFeedback(
+                `Tutte le prove di ${focusedSceneObject.name} sono completate: l’oggetto ora è esaurito.`
+              );
+            }
           } else {
             soundFx.playWrongBuzzer();
             setInWorldError('Risposta errata: leggi la spinta e riprova.');
@@ -1260,7 +1662,8 @@ export default function App() {
           if (normalizePuzzleAnswer(val) === normalizePuzzleAnswer(ch.answer)) {
             soundFx.playCorrectChime();
             handleChoraStageSolved(inWorldPayload.choraGameId, lvlIdx + 1, stgIdx);
-            setInWorldStatus('Prova del santuario risolta!');
+            setFocusedObjectId(null);
+            setActionFeedback('Prova del santuario risolta! Questo oggetto ora è esaurito.');
           } else {
             soundFx.playWrongBuzzer();
             setInWorldError('Codice errato: leggi la spinta e riprova.');
@@ -1294,7 +1697,14 @@ export default function App() {
 
   // Supporto tastiera fisica quando l'oggetto di gioco 3D è a fuoco
   useEffect(() => {
-    if (screen !== 'world' || !focusedSceneObject || !inWorldPayload) return;
+    if (
+      screen !== 'world' ||
+      !focusedSceneObject ||
+      !inWorldPayload ||
+      focusedSceneObject.choraGameId
+    ) {
+      return;
+    }
     const onGameKey = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.key === 'Enter') {
@@ -1318,11 +1728,14 @@ export default function App() {
     return () => window.removeEventListener('keydown', onGameKey);
   }, [screen, focusedSceneObject, inWorldPayload, handleInWorldControl]);
 
+  const isInspectedExhausted = Boolean(inspectedObject && isGameObjectExhausted(inspectedObject));
   const inspectedState = inspectedObject
     ? getObjectState(inspectedObject, saveData.objectStates)
     : 'default';
   const inspectedStateLabel = inspectedObject
-    ? getObjectStateLabel(inspectedObject, inspectedState)
+    ? isInspectedExhausted
+      ? 'Esaurito'
+      : getObjectStateLabel(inspectedObject, inspectedState)
     : null;
   const inspectedDescription = inspectedObject
     ? getObjectDescription(inspectedObject, inspectedState)
@@ -1330,11 +1743,15 @@ export default function App() {
   const selectedItemDef = selectedItemId ? getItemDef(selectedItemId) : undefined;
 
   return (
-    <StageShell>
+    <StageShell showFullscreenButton={screen !== 'entry'}>
       <div className="relative w-full h-full overflow-hidden flex flex-col text-slate-100 font-sans">
         {screen === 'entry' && (
           <main className="w-full h-full flex flex-col overflow-hidden">
-            <EntryScreen onEnterTerrarkana={handleEnterTerrarkana} />
+            <EntryScreen
+              onEnterTerrarkana={handleEnterTerrarkana}
+              characterVoiceAssignments={saveData.settings.characterVoiceAssignments}
+              characterVoiceTuning={saveData.settings.characterVoiceTuning}
+            />
           </main>
         )}
 
@@ -1343,12 +1760,15 @@ export default function App() {
             <StartScreen
               hasActiveProgress={hasActiveProgress}
               activeAdventureName={savedAdventureName}
+              lastSavePlaceName={lastSavePlaceName}
+              lastSavedAt={saveData.lastSavedAt}
               activeProtagonist={saveData.activeProtagonist}
               tramaProgress={tramaProgress}
               canInstallApp={pwa.canInstall}
               onInstallApp={pwa.triggerInstall}
               onSelectProtagonist={handleSelectProtagonist}
               onContinueAdventure={() => handleContinueFromSave(saveData)}
+              onNewGame={handleNewGame}
               onSelectAdventure={handleSelectAdventure}
               onOpenSettings={() => setMenuModal('settings')}
               onOpenVoices={() => setMenuModal('voices')}
@@ -1366,6 +1786,11 @@ export default function App() {
                   setSaveData((prev) => updateTerrarkanaSettings(prev, patch))
                 }
                 onToggleFullscreen={toggleFullscreen}
+                onOpenVerification={(tab) => {
+                  setTeacherVerificationInitialTab(tab);
+                  setMenuModal('none');
+                  setShowTeacherVerification(true);
+                }}
                 onClose={() => setMenuModal('none')}
               />
             )}
@@ -1421,6 +1846,13 @@ export default function App() {
                 onClose={() => setMenuModal('none')}
               />
             )}
+
+            {showPreludioProtagonistChoice && (
+              <PreludioProtagonistModal
+                onConfirm={handleConfirmPreludioProtagonist}
+                onCancel={() => setShowPreludioProtagonistChoice(false)}
+              />
+            )}
           </main>
         )}
 
@@ -1439,9 +1871,14 @@ export default function App() {
               lookAtExitTarget={lookAtExitTarget}
               focusedObject={focusedSceneObject}
               solvedObjectIds={solvedObjectIds}
-              inWorldPayload={inWorldPayload}
+              lockedExitIds={lockedExitIds}
+              previousViewpointTarget={previousViewpointTarget}
+              inWorldPayload={focusedSceneObject?.choraGameId ? null : inWorldPayload}
               onInWorldControl={handleInWorldControl}
               onSelectObject={(obj) => {
+                if (obj.kind !== 'sprite_character' && isGameObjectExhausted(obj)) {
+                  return;
+                }
                 unlockSpeechFromUserGesture();
                 setActionFeedback(null);
                 if (obj.kind === 'sprite_character' && obj.characterId && getCharacterDialogue(obj.characterId)) {
@@ -1452,13 +1889,15 @@ export default function App() {
                   setActiveCharacterId(obj.characterId);
                 } else if (
                   (obj.puzzleId && getPuzzleById(obj.puzzleId)) ||
-                  obj.exercisePlaceId
+                  obj.exercisePlaceId ||
+                  (obj.choraGameId && CHORA_GAMES[obj.choraGameId])
                 ) {
                   setActiveCharacterId(null);
-                  setInspectedObject(null);
-                  setFocusedObjectId(obj.id);
-                } else if (obj.choraGameId && CHORA_GAMES[obj.choraGameId]) {
-                  setActiveCharacterId(null);
+                  if (isObjectGameFunctionsDone(obj)) {
+                    setFocusedObjectId(null);
+                    setInspectedObject(obj);
+                    return;
+                  }
                   setInspectedObject(null);
                   setFocusedObjectId(obj.id);
                 } else {
@@ -1493,13 +1932,13 @@ export default function App() {
                       );
                       return;
                     }
-                    if (saveData.coins < CHORA_BOAT_FARE) {
+                    if (activeAdventureCoins < CHORA_BOAT_FARE) {
                       setActionFeedback(
-                        `Servono ${CHORA_BOAT_FARE} monete per salpare verso la Chora (ora hai ${saveData.coins} monete). Risolvi enigmi o santuari per guadagnarne.`
+                        `Servono ${CHORA_BOAT_FARE} monete per salpare verso la Chora (ora hai ${activeAdventureCoins} monete in ${activeAdventure.name}). Risolvi enigmi o prove per guadagnarne.`
                       );
                       return;
                     }
-                    setSaveData((prev) => spendCoins(prev, CHORA_BOAT_FARE));
+                    setSaveData((prev) => spendCoinsForAdventure(prev, activeAdventureId, CHORA_BOAT_FARE));
                     travelToPlaceWithFade(
                       destPlace.adventureId,
                       exit.targetPlaceId,
@@ -1524,7 +1963,14 @@ export default function App() {
                 } else {
                   setLookAtExitTarget(null);
                   setViewpointExitPos(exit.position);
+                  setPreviousViewpointTarget({
+                    placeId: activePlace.id,
+                    viewpointId: activeViewpointId,
+                  });
                   setActiveViewpointId(exit.targetViewpointId);
+                  setSaveData((prev) =>
+                    recordViewpointVisit(prev, activeAdventureId, activePlace.id, exit.targetViewpointId)
+                  );
                 }
               }}
             />
@@ -1569,18 +2015,18 @@ export default function App() {
                 className="pointer-events-auto min-h-[6.5cqh] px-[0.8cqw] py-[0.8cqh] rounded-[1.1cqh] bg-slate-900/95 hover:bg-slate-800 border border-slate-600/85 text-slate-100 text-[1.85cqh] font-semibold flex items-center gap-[0.35cqw] whitespace-nowrap cursor-pointer shadow-lg focus-visible:outline-2 focus-visible:outline-amber-400 shrink-0"
               >
                 <Backpack className="w-[1.9cqh] h-[1.9cqh] text-amber-300 shrink-0" aria-hidden="true" />
-                <span>Inventario ({saveData.inventoryItems.length})</span>
+                <span>Inventario ({activeAdventureItems.length})</span>
               </button>
 
               {!focusedSceneObject && (
                 <>
                   <div
                     data-testid="coins-badge"
-                    title="Monete disponibili per il battello della Chora"
+                    title={`Monete di ${activeAdventure.name}`}
                     className="pointer-events-auto flex items-center gap-[0.35cqw] px-[0.75cqw] py-[0.6cqh] min-h-[6.5cqh] rounded-[1.1cqh] bg-slate-950/92 border border-amber-400/55 text-amber-200 text-[1.85cqh] font-bold shadow-lg shrink-0 whitespace-nowrap"
                   >
                     <Coins className="w-[1.9cqh] h-[1.9cqh] text-amber-300 shrink-0" aria-hidden="true" />
-                    <span data-testid="coins-count">{saveData.coins}</span>
+                    <span data-testid="coins-count">{activeAdventureCoins}</span>
                   </div>
 
                   <div
@@ -1632,26 +2078,79 @@ export default function App() {
 
             {/* Riquadro dialogo stile Indiana Jones quando è aperto un dialogo con un personaggio */}
             {activeDialogue ? (
-              <DialogueBox
-                key={`${activeDialogue.characterId}-${dialogueSessionNonce}`}
-                dialogue={activeDialogue}
-                activeProtagonist={saveData.activeProtagonist}
-                initialNodeOverride={dialogueInitialNodeOverride}
-                storyFlags={saveData.storyFlags}
-                inventoryItems={saveData.inventoryItems}
-                textSpeed={saveData.settings.textSpeed}
-                voiceEnabled={saveData.settings.voiceEnabled}
-                characterVoiceAssignments={saveData.settings.characterVoiceAssignments}
-                characterVoiceTuning={saveData.settings.characterVoiceTuning}
-                onUnlockFlag={handleUnlockFlag}
-                onChoiceEffects={handleDialogueChoiceEffects}
-                onSwapProtagonist={handleSwapProtagonistInGame}
-                onClose={() => {
-                  stopSpeech();
-                  setActiveCharacterId(null);
-                  setDialogueInitialNodeOverride(undefined);
-                }}
-              />
+              (() => {
+                const charId = activeDialogue.characterId;
+                const isPartnerSwapDialogue = charId === 'aren' || charId === 'nira';
+                const numeraliaItems = getInventoryItemsForAdventure(saveData, 'numeralia');
+                const dialogueInventoryItems =
+                  charId === 'callisto_chora' &&
+                  numeraliaItems.includes('pacco_pelagio') &&
+                  !activeAdventureItems.includes('pacco_pelagio')
+                    ? [...activeAdventureItems, 'pacco_pelagio']
+                    : activeAdventureItems;
+                const hasPendingCallistoDelivery =
+                  charId === 'callisto_chora' &&
+                  dialogueInventoryItems.includes('pacco_pelagio') &&
+                  !saveData.storyFlags['chora_commissione_consegnata'];
+                const isReminderOnly =
+                  !isPartnerSwapDialogue &&
+                  !hasPendingCallistoDelivery &&
+                  saveData.completedDialogueIds.includes(charId);
+                const canOpenLumeniaFinaleNow =
+                  isPreludioActive &&
+                  (charId === 'donna_laodice' || charId === 'ermete') &&
+                  Boolean(saveData.storyFlags[LUMENIA_FINALE_UNLOCKED_FLAG]) &&
+                  !saveData.storyFlags[PRELUDIO_COMPLETED_FLAG];
+
+                return (
+                  <DialogueBox
+                    key={`${charId}-${dialogueSessionNonce}`}
+                    dialogue={activeDialogue}
+                    activeProtagonist={currentProtagonistId}
+                    initialNodeOverride={dialogueInitialNodeOverride}
+                    storyFlags={saveData.storyFlags}
+                    inventoryItems={dialogueInventoryItems}
+                    textSpeed={saveData.settings.textSpeed}
+                    voiceEnabled={saveData.settings.voiceEnabled}
+                    characterVoiceAssignments={saveData.settings.characterVoiceAssignments}
+                    characterVoiceTuning={saveData.settings.characterVoiceTuning}
+                    reminderOnly={isReminderOnly}
+                    reminderText={getDialogueReminderLine(charId, saveData.storyFlags)}
+                    reminderAction={
+                      canOpenLumeniaFinaleNow
+                        ? {
+                            label: 'Apri il finale di Lumenia',
+                            onClick: () => {
+                              setActiveCharacterId(null);
+                              setShowLumeniaFinale(true);
+                            },
+                          }
+                        : undefined
+                    }
+                    onCompleteDialogue={(completedCharId) => {
+                      if (completedCharId === 'aren' || completedCharId === 'nira') return;
+                      setSaveData((prev) => markDialogueCompleted(prev, completedCharId));
+                    }}
+                    onUnlockFlag={handleUnlockFlag}
+                    onChoiceEffects={handleDialogueChoiceEffects}
+                    onSwapProtagonist={isPreludioActive ? undefined : handleSwapProtagonistInGame}
+                    onOpenLumeniaFinale={
+                      isPreludioActive
+                        ? () => {
+                            stopSpeech();
+                            setActiveCharacterId(null);
+                            setShowLumeniaFinale(true);
+                          }
+                        : undefined
+                    }
+                    onClose={() => {
+                      stopSpeech();
+                      setActiveCharacterId(null);
+                      setDialogueInitialNodeOverride(undefined);
+                    }}
+                  />
+                );
+              })()
             ) : !focusedSceneObject ? (
               /* Fascia inferiore compatta: avviso azione, oggetto esaminato o inventario rapido */
               <section
@@ -1734,7 +2233,7 @@ export default function App() {
                         </button>
                       )}
 
-                      {saveData.inventoryItems
+                      {activeAdventureItems
                         .filter((id) => id !== selectedItemId)
                         .map((id) => {
                           const def = getItemDef(id);
@@ -1771,9 +2270,9 @@ export default function App() {
                       <div />
                     )}
 
-                    {(saveData.inventoryItems.length > 0 || saveData.settings.showControlHints) && (
+                    {(activeAdventureItems.length > 0 || saveData.settings.showControlHints) && (
                       <div className="pointer-events-auto flex flex-wrap items-center justify-end gap-[0.55cqw] px-[0.9cqw] py-[0.55cqh] rounded-[1.0cqh] bg-slate-950/90 border border-slate-700/85 shadow-xl">
-                        {saveData.inventoryItems.map((id) => {
+                        {activeAdventureItems.map((id) => {
                           const def = getItemDef(id);
                           if (!def) return null;
                           if (def.iconKind === 'map' && def.mapAdventureId) {
@@ -1805,7 +2304,7 @@ export default function App() {
                             </button>
                           );
                         })}
-                        {saveData.inventoryItems.length === 0 && saveData.settings.showControlHints && (
+                        {activeAdventureItems.length === 0 && saveData.settings.showControlHints && (
                           <div className="text-[1.75cqh] text-amber-200 font-semibold px-[0.5cqw] py-[0.25cqh]">
                             Clicca un oggetto, un personaggio o un’uscita
                           </div>
@@ -1835,6 +2334,8 @@ export default function App() {
                 onUpdateSettings={(patch) =>
                   setSaveData((prev) => updateTerrarkanaSettings(prev, patch))
                 }
+                onSaveGame={handleSaveCompleteState}
+                onRestart={handleRestartToEntry}
                 onResume={() => setActiveOverlay('none')}
                 onReturnToStartPlace={() =>
                   travelToPlaceWithFade(
@@ -1862,6 +2363,9 @@ export default function App() {
             {activeOverlay === 'diary' && (
               <DiaryModal
                 saveData={saveData}
+                activeAdventureId={activeAdventureId}
+                activeAdventureName={activeAdventure.name}
+                activeAdventureCoins={activeAdventureCoins}
                 currentPlaceName={activePlace.name}
                 currentViewpointName={activeViewpoint.name}
                 currentExits={effectiveViewpoint.exits}
@@ -1890,7 +2394,8 @@ export default function App() {
 
             {activeOverlay === 'inventory' && (
               <InventoryModal
-                itemIds={saveData.inventoryItems}
+                adventureName={activeAdventure.name}
+                itemIds={activeAdventureItems}
                 selectedItemId={selectedItemId}
                 onSelectItem={setSelectedItemId}
                 onOpenMap={(advId) => {
@@ -1901,7 +2406,38 @@ export default function App() {
               />
             )}
 
-            {/* I giochi sono renderizzati direttamente in 3D sulle superfici degli oggetti (nessun riquadro HTML sovrapposto) */}
+            {/* Console dei 12 giochi di logica della Chora integrata sull'oggetto a fuoco */}
+            {focusedSceneObject?.choraGameId &&
+              CHORA_GAMES[focusedSceneObject.choraGameId] &&
+              activeOverlay === 'none' &&
+              !activeDialogue && (
+                <ChoraSanctuarySurface
+                  key={focusedSceneObject.choraGameId}
+                  gameId={focusedSceneObject.choraGameId}
+                  objectName={focusedSceneObject.name}
+                  objectDescription={focusedObjectDescription}
+                  isSolved={isChoraSanctuaryCompleted(
+                    focusedSceneObject.choraGameId,
+                    saveData.choraProgress[focusedSceneObject.choraGameId],
+                    saveData.solvedPuzzleIds,
+                    saveData.storyFlags
+                  )}
+                  initialProgress={
+                    saveData.puzzleProgress[CHORA_GAMES[focusedSceneObject.choraGameId].puzzleId]
+                  }
+                  choraProgressEntry={saveData.choraProgress[focusedSceneObject.choraGameId]}
+                  onProgressChange={handlePuzzleProgressChange}
+                  onLocationChange={handleChoraLocationChange}
+                  onStageSolved={handleChoraStageSolved}
+                  onStageDraftChange={handleChoraStageDraftChange}
+                  onHintStateChange={handleChoraHintStateChange}
+                  onSanctuarySolved={handleChoraSanctuarySolved}
+                  onClose={() => {
+                    setFocusedObjectId(null);
+                    setActionFeedback(null);
+                  }}
+                />
+              )}
 
             {completionBanner && !focusedSceneObject && activeOverlay === 'none' && !activeDialogue && (
               <aside
@@ -1969,6 +2505,21 @@ export default function App() {
                   </div>
                 )}
 
+                {completionBanner.showOpenLumeniaFinale && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCompletionBanner(null);
+                      setShowLumeniaFinale(true);
+                    }}
+                    data-testid="banner-open-lumenia-finale-btn"
+                    className="w-full min-h-[5.0cqh] px-[1.2cqw] rounded-[0.95cqh] bg-teal-400 hover:bg-teal-300 text-slate-950 font-black text-[1.85cqh] flex items-center justify-center gap-[0.5cqw] cursor-pointer shadow-lg"
+                  >
+                    <Sparkles className="w-[2.0cqh] h-[2.0cqh]" aria-hidden="true" />
+                    <span>Apri il Finale della Lanterna</span>
+                  </button>
+                )}
+
                 {completionBanner.showOpenTower && (
                   <button
                     type="button"
@@ -1986,6 +2537,29 @@ export default function App() {
                 )}
               </aside>
             )}
+
+            {isPreludioActive &&
+              activePlace.id === 'lanterna_faro' &&
+              !focusedSceneObject &&
+              !activeDialogue &&
+              activeOverlay === 'none' &&
+              !completionBanner &&
+              (isPreludioFinaleUnlocked(saveData.exerciseProgressByPlace) ||
+                Boolean(saveData.storyFlags[LUMENIA_FINALE_UNLOCKED_FLAG])) && (
+                <button
+                  type="button"
+                  onClick={() => setShowLumeniaFinale(true)}
+                  data-testid="lanterna-open-finale-btn"
+                  className="pointer-events-auto absolute top-[10.2%] left-[1.8%] z-30 min-h-[5.2cqh] px-[1.2cqw] rounded-[1.0cqh] bg-amber-500 hover:bg-amber-400 border-2 border-amber-200 text-slate-950 font-black text-[1.85cqh] flex items-center gap-[0.5cqw] shadow-xl cursor-pointer"
+                >
+                  <Sparkles className="w-[2.0cqh] h-[2.0cqh]" aria-hidden="true" />
+                  <span>
+                    {saveData.storyFlags[PRELUDIO_COMPLETED_FLAG]
+                      ? 'Rivedi il Finale della Lanterna'
+                      : 'Riaccendi la Lanterna (Finale)'}
+                  </span>
+                </button>
+              )}
 
             {activeMapAdventureId && (
               <MapModal
@@ -2016,9 +2590,31 @@ export default function App() {
           />
         )}
 
+        {showLumeniaFinale && (
+          <LumeniaFinaleModal
+            protagonistId={getPreludioProtagonistId(saveData) ?? saveData.activeProtagonist}
+            voiceEnabled={saveData.settings.voiceEnabled}
+            characterVoiceAssignments={saveData.settings.characterVoiceAssignments}
+            characterVoiceTuning={saveData.settings.characterVoiceTuning}
+            onCompleteFinale={() => {
+              setSaveData((prev) => {
+                const updated = applyLumeniaFinale(prev);
+                saveTerrarkanaSave(updated);
+                return updated;
+              });
+            }}
+            onContinueExploring={() => setShowLumeniaFinale(false)}
+            onReturnToMenu={() => {
+              setShowLumeniaFinale(false);
+              handleGoToMainMenu();
+            }}
+          />
+        )}
+
         {showTeacherVerification && (
           <TeacherVerificationModal
             saveData={saveData}
+            initialTab={teacherVerificationInitialTab}
             onCompleteEntry={(entryId) =>
               setSaveData((prev) => completeVerificationEntry(prev, entryId))
             }

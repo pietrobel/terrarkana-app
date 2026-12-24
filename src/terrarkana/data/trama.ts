@@ -102,6 +102,14 @@ export const FINALE_SEQUENCE_BEATS: FinaleSequenceBeat[] = [
     text: '«Non è la fine dell’esplorazione, ma l’inizio di una nuova cartografia condivisa: ogni luogo di Sommaterra ora è unito nella Trama!»',
   },
   {
+    id: 'finale_aurel',
+    title: 'Il cappuccio si abbassa',
+    speakerName: 'Aurel',
+    portraitPath: 'assets/sprites/aurel_ritratto.png',
+    accentHex: '#94a3b8',
+    text: '«La luce della Torre ha dissolto ogni ombra sul sentiero. Ora posso abbassare il cappuccio: il mio vero nome è Aurel, il Viandante Grigio che ha vegliato sui vostri passi fin dal Bosco delle Pietre Incise.»',
+  },
+  {
     id: 'finale_5',
     title: 'La Torre del Primo Legame risplende',
     speakerName: 'Aren',
