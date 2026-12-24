@@ -1,6 +1,6 @@
 {
-  "name": "MATH QUEST - Il Mondo degli Enigmi Matematici",
-  "description": "Videogioco matematico educativo nel regno di Sommaterra a base di enigmi, bilance, equazioni visive e minigiochi procedurali organizzati in ambiti curricolari e territori liberi.",
+  "name": "TERRARKANA - Il Regno di Sommaterra",
+  "description": "Avventura educativa nel regno di Sommaterra, tra esplorazione, enigmi matematici, giochi di logica e personaggi fantasy.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

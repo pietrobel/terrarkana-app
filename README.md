@@ -1,10 +1,10 @@
-# ENIGMONDO — Il Regno di Sommaterra & Chora ton Ainigmaton
+# TERRARKANA — Il Regno di Sommaterra & Chora ton Ainigmaton
 
 ## Struttura monorepo Terrarkana
 
 Il progetto contiene due applicazioni Vite:
 
-- `src/`: ENIGMONDO, l'app principale RPG didattica.
+- `src/`: l'app principale RPG didattica di Terrarkana.
 - `studio-3d/`: editor 3D dei personaggi Terrarkana.
 
 Comandi aggiuntivi:
@@ -25,7 +25,7 @@ npm run build:all
 [![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-v4-38bdf8.svg?style=flat&logo=tailwindcss)](https://tailwindcss.com)
 [![100% Client-Side](https://img.shields.io/badge/Architettura-100%25%20Client--Side-10b981.svg)](https://github.com)
 
-**ENIGMONDO** è un'applicazione web educativa dedicata alla matematica e alla logica pura, progettata attorno a due grandi regioni fantasy selezionabili dalla schermata iniziale:
+**TERRARKANA** è un'applicazione web educativa dedicata alla matematica e alla logica pura, progettata attorno a due grandi regioni fantasy selezionabili dalla schermata iniziale:
 
 - **Ars Mathematica — Regnum Summaterrae (Sommaterra)**: tre grandi tappe narrative (**Livello I – Numeralia: Il Regno dei Numeri**, **Livello II – Arithmos: Le Terre della Conoscenza**, **Livello III – Enigmora: Il Segreto delle Antiche Rune**) con progressione a spirale tra aritmetica, frazioni visive, proporzioni, percentuali, algebra, geometria e problemi a tappe.
 - **Ludus Aenigmatum — Chora ton Ainigmaton** *(con capitale Polis ton Ainigmaton)*: 12 santuari dedicati ai 12 veri giochi di logica pura, ciascuno articolato in **10 livelli progressivi × 8 prove deterministiche** fino al Guardiano Finale.
@@ -82,7 +82,7 @@ La documentazione è separata per responsabilità:
 
 ## Nota su Sicurezza e Privacy
 
-ENIGMONDO opera interamente nel browser (**100% client-side**, senza backend né invio di dati a server esterni).
+Terrarkana opera interamente nel browser (**100% client-side**, senza backend né invio di dati a server esterni).
 - Passcode dei territori e password docente sono offuscati lato client esclusivamente come filtro d'uso scolastico in classe e **non** costituiscono una protezione di sicurezza reale.
 - I file `.json` di salvataggio sono in chiaro: per l'uso didattico si raccomanda di identificare gli studenti tramite **Codici Allievo pseudonimi** anziché nomi e cognomi reali.
 

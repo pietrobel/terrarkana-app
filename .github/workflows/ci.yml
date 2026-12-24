@@ -1,4 +1,4 @@
-name: CI (Math Quest Build & Tests)
+name: TERRARKANA CI (Build & Tests)
 
 on:
   push:

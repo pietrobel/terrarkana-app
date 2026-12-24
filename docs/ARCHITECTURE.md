@@ -1,6 +1,6 @@
-# Specifica di Architettura — ENIGMONDO
+# Specifica di Architettura — TERRARKANA
 
-Questo documento descrive l'architettura tecnica corrente dell'applicazione educativa **ENIGMONDO – Il Regno di Sommaterra**, articolata nella schermata iniziale a doppia regione (**Ars Mathematica — Regnum Summaterrae** e **Ludus Aenigmatum — Chora ton Ainigmaton**).
+Questo documento descrive l'architettura tecnica corrente dell'applicazione educativa **TERRARKANA – Il Regno di Sommaterra**, articolata nella schermata iniziale a doppia regione (**Ars Mathematica — Regnum Summaterrae** e **Ludus Aenigmatum — Chora ton Ainigmaton**).
 
 ---
 
