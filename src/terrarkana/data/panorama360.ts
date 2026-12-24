@@ -457,4 +457,3 @@ export function placeCompanionOnPanoramaRing(
     ringAngleDeg: normalizeAngleDeg(bestDeg),
   };
 }
-

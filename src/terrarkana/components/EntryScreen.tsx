@@ -180,4 +180,3 @@ export const EntryScreen: React.FC<EntryScreenProps> = ({
     </div>
   );
 };
-

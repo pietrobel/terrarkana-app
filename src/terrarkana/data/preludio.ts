@@ -588,5 +588,3 @@ export function applyLumeniaFinale(save: TerrarkanaSaveData): TerrarkanaSaveData
     },
   };
 }
-
-
