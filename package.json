@@ -5,7 +5,10 @@
   "type": "module",
   "scripts": {
     "dev": "vite --port=3000 --host=0.0.0.0",
+    "dev:studio": "npm --prefix ./studio-3d run dev -- --port=3001 --host=0.0.0.0",
     "build": "vite build",
+    "build:studio": "npm --prefix ./studio-3d run build",
+    "build:all": "npm run build && npm run build:studio",
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",

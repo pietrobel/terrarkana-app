@@ -1,5 +1,25 @@
 # ENIGMONDO — Il Regno di Sommaterra & Chora ton Ainigmaton
 
+## Struttura monorepo Terrarkana
+
+Il progetto contiene due applicazioni Vite:
+
+- `src/`: ENIGMONDO, l'app principale RPG didattica.
+- `studio-3d/`: editor 3D dei personaggi Terrarkana.
+
+Comandi aggiuntivi:
+
+```bash
+# App principale
+npm run dev
+
+# Editor 3D, sulla porta 3001
+npm run dev:studio
+
+# Build di entrambe le applicazioni
+npm run build:all
+```
+
 [![React](https://img.shields.io/badge/React-19.0-61dafb.svg?style=flat&logo=react)](https://react.dev)
 [![TypeScript](https://img.shields.io/badge/TypeScript-Strict-3178c6.svg?style=flat&logo=typescript)](https://www.typescriptlang.org)
 [![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-v4-38bdf8.svg?style=flat&logo=tailwindcss)](https://tailwindcss.com)
