@@ -1,0 +1,6 @@
+{
+  "name": "Sommaterra 3D Character Creator",
+  "description": "Generatore procedurale locale di 15 personaggi fantasy low-poly per Sommaterra con animazioni, personalizzazione ed esportazione GLB.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
