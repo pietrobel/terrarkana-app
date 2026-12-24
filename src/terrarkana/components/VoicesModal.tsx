@@ -11,7 +11,7 @@ import {
 import {
   CHARACTER_VOICE_LIST,
   CHARACTER_VOICE_PROFILES,
-  PRINCIPAL_VOICE_CHARACTERS,
+  EDITABLE_VOICE_CHARACTERS,
   VOICE_PITCH_MAX,
   VOICE_PITCH_MIN,
   VOICE_PITCH_STEP,
@@ -58,7 +58,7 @@ function normalizeDraftAssignments(
 ): Record<string, string> {
   const out: Record<string, string> = {};
   if (!raw) return out;
-  for (const char of PRINCIPAL_VOICE_CHARACTERS) {
+  for (const char of EDITABLE_VOICE_CHARACTERS) {
     const val = raw[char.voiceId];
     if (typeof val === 'string' && val.trim().length > 0) {
       out[char.voiceId] = val.trim();
@@ -72,7 +72,7 @@ function normalizeDraftTuning(
 ): Record<string, CharacterVoiceOverride> {
   const out: Record<string, CharacterVoiceOverride> = {};
   if (!raw) return out;
-  for (const char of PRINCIPAL_VOICE_CHARACTERS) {
+  for (const char of EDITABLE_VOICE_CHARACTERS) {
     const entry = raw[char.voiceId];
     if (!entry) continue;
     const base = CHARACTER_VOICE_PROFILES[char.voiceId];
@@ -187,7 +187,7 @@ export const VoicesModal: React.FC<VoicesModalProps> = ({
       group
         .map(
           (id) =>
-            PRINCIPAL_VOICE_CHARACTERS.find((c) => c.voiceId === id)?.name ?? id
+            EDITABLE_VOICE_CHARACTERS.find((c) => c.voiceId === id)?.name ?? id
         )
         .join(', ')
     );
@@ -197,7 +197,7 @@ export const VoicesModal: React.FC<VoicesModalProps> = ({
   }, [duplicateGroups]);
 
   const isDirty = useMemo(() => {
-    for (const char of PRINCIPAL_VOICE_CHARACTERS) {
+    for (const char of EDITABLE_VOICE_CHARACTERS) {
       const id = char.voiceId;
       const base = CHARACTER_VOICE_PROFILES[id];
 
@@ -559,7 +559,7 @@ export const VoicesModal: React.FC<VoicesModalProps> = ({
                 </div>
 
                 <div className="space-y-[0.75cqh] overflow-y-auto pr-[0.35cqw]">
-                  {PRINCIPAL_VOICE_CHARACTERS.map((char) => {
+                  {EDITABLE_VOICE_CHARACTERS.map((char) => {
                     const baseProfile = CHARACTER_VOICE_PROFILES[char.voiceId];
                     const effectiveProfile = resolveEffectiveVoiceProfile(
                       baseProfile,
@@ -589,12 +589,16 @@ export const VoicesModal: React.FC<VoicesModalProps> = ({
                         }`}
                       >
                         <div className="flex items-center gap-[0.75cqw]">
-                          <div className="w-[5.0cqh] h-[5.0cqh] rounded-[0.8cqh] border border-slate-600 bg-slate-800 overflow-hidden shrink-0 flex items-end justify-center">
-                            <img
-                              src={`/${char.portraitPath}`}
-                              alt={`Ritratto di ${char.name}`}
-                              className="w-full h-full object-contain object-bottom"
-                            />
+                          <div className="w-[5.0cqh] h-[5.0cqh] rounded-[0.8cqh] border border-slate-600 bg-slate-800 overflow-hidden shrink-0 flex items-center justify-center">
+                            {char.portraitPath ? (
+                              <img
+                                src={`/${char.portraitPath}`}
+                                alt={`Ritratto di ${char.name}`}
+                                className="w-full h-full object-contain object-bottom"
+                              />
+                            ) : (
+                              <AudioLines className="w-[2.6cqh] h-[2.6cqh] text-amber-300" aria-hidden="true" />
+                            )}
                           </div>
 
                           <div className="w-[14cqw] min-w-0 shrink-0">

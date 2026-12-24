@@ -101,7 +101,6 @@ export const SANCTUARIUM_NUMERORUM_SHEET: PlaceSheet = {
           placeholderColor: '#0284c7',
           position: [0.15, 0, 2.15],
           rotationY: 0,
-          scale: 1,
         },
       ],
       exits: [
@@ -257,7 +256,6 @@ export const SANCTUARIUM_NUMERORUM_SHEET: PlaceSheet = {
           placeholderColor: '#0284c7',
           position: [-1.85, 0, 2.35],
           rotationY: 0,
-          scale: 1,
         },
         {
           id: 'nereo_molo_sanctuarium',
@@ -270,7 +268,6 @@ export const SANCTUARIUM_NUMERORUM_SHEET: PlaceSheet = {
           placeholderColor: '#0369a1',
           position: [2.45, 0, 0.75],
           rotationY: 0,
-          scale: 1,
         },
         {
           id: 'cofano_molo_numeralia',

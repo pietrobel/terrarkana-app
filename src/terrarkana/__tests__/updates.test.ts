@@ -530,8 +530,8 @@ assert.ok(swSource.includes('SKIP_WAITING'), 'Service worker deve supportare SKI
 // AGGIORNAMENTO 6 (Chora): Verifica molo di Pelagio, viaggio gratuito, tariffa monete e 12 santuari integrati
 const sanctuariumPlace = PLACES.find((p) => p.id === 'sanctuarium_numerorum');
 assert.ok(sanctuariumPlace, 'Manca sanctuarium_numerorum');
-const moloVp = sanctuariumPlace!.viewpoints.find((v) => v.id === 'vp_molo_sanctuarium');
-assert.ok(moloVp, 'Manca vp_molo_sanctuarium nel Sanctuarium Numerorum');
+const moloVp = sanctuariumPlace!.viewpoints[0];
+assert.ok(moloVp && moloVp.isPanorama360, 'Manca scena 360° nel Sanctuarium Numerorum');
 const choraBoatExit = moloVp!.exits.find((e) => e.id === 'portale_chora_barca');
 assert.ok(choraBoatExit && choraBoatExit.style === 'boat' && choraBoatExit.targetPlaceId === 'porto_chora');
 assert.ok(
@@ -561,9 +561,10 @@ assert.ok(agoraPlace!.viewpoints[0].objects.some((o) => o.characterId === 'ilde'
 for (const regionId of ['porto_chora', 'bosco_pietra_chora', 'giardino_santuari_chora', 'scogliera_chora']) {
   const regionPlace = PLACES.find((p) => p.id === regionId);
   assert.ok(regionPlace, `Manca zona esterna della Chora: ${regionId}`);
-  assert.ok(
-    regionPlace!.viewpoints.length >= 2 && regionPlace!.viewpoints.length <= 4,
-    `${regionId} deve avere da 2 a 4 punti di vista`
+  assert.equal(
+    regionPlace!.viewpoints.length,
+    1,
+    `${regionId} deve avere 1 sola scena a 360 gradi`
   );
 }
 
@@ -1145,7 +1146,7 @@ delete (globalThis as unknown as { window?: unknown }).window;
   const uniquePitchRates = new Set<string>();
   const uniquePitches = new Set<number>();
 
-  assert.equal(CHARACTER_VOICE_LIST.length, 13, 'Tutti i 13 personaggi devono avere un profilo vocale nel file dati');
+  assert.equal(CHARACTER_VOICE_LIST.length, 17, 'Tutti i 17 profili (13 principali + 3 Preludio + Narratore) devono avere un profilo vocale nel file dati');
   for (const vp of CHARACTER_VOICE_LIST) {
     assert.ok(vp.voiceId, 'Ogni profilo vocale deve dichiarare voiceId');
     assert.ok(Array.isArray(vp.preferredVoices) && vp.preferredVoices.length >= 3, `${vp.voiceId} deve dichiarare l'ordine di preferenza voci`);
@@ -1153,9 +1154,9 @@ delete (globalThis as unknown as { window?: unknown }).window;
     uniquePitchRates.add(`${vp.pitch}:${vp.rate}`);
     uniquePitches.add(vp.pitch);
   }
-  assert.equal(uniqueVoiceIds.size, 13);
-  assert.equal(uniquePitchRates.size, 13, 'Ogni personaggio deve distinguersi per tono e velocità propri');
-  assert.equal(uniquePitches.size, 13, 'Ogni personaggio deve avere un tono proprio distinto');
+  assert.equal(uniqueVoiceIds.size, 17);
+  assert.equal(uniquePitchRates.size, 17, 'Ogni personaggio deve distinguersi per tono e velocità propri');
+  assert.equal(uniquePitches.size, 17, 'Ogni personaggio deve avere un tono proprio distinto');
 
   // Coerenza tra istanze dello stesso personaggio
   assert.deepEqual(CHARACTER_DIALOGUES.pelagio.voiceProfile, CHARACTER_VOICE_PROFILES.pelagio);
@@ -1169,22 +1170,43 @@ delete (globalThis as unknown as { window?: unknown }).window;
   assert.equal(CHARACTER_DIALOGUES.aurel.portraitPath, 'assets/sprites/aurel_ritratto.png');
   assert.ok(CHARACTER_DIALOGUES.viandante_grigio.nodes.rivelazione_aurel, 'Manca nodo rivelazione_aurel');
 
-  // Tabella valori predefiniti (tono, velocità) richiesta per i 9 personaggi principali
+  // Tabella valori predefiniti (tono, velocità): intervalli costanti da Eldrin (0.30) a Timo (1.30)
+  // con velocità distinte e alternate (veloce / lenta) partendo da Eldrin (medio-alta: 1.02)
   const expectedDefaults: Record<string, [number, number]> = {
-    viandante_grigio: [0.62, 0.78],
-    eldrin: [0.20, 0.96],
-    pelagio: [0.46, 0.86],
-    aurelia: [0.94, 0.84],
-    nereo: [0.56, 0.98],
-    ismara: [1.06, 0.88],
-    ilde: [1.18, 0.94],
-    nira: [1.26, 0.90],
+    eldrin: [0.30, 1.02],
+    ermete: [0.36, 0.76],
+    pelagio: [0.43, 1.05],
+    nereo: [0.49, 0.82],
+    viandante_grigio: [0.55, 1.07],
+    archita: [0.61, 0.78],
+    ipparco: [0.68, 1.09],
+    callisto: [0.74, 0.84],
+    donna_laodice: [0.80, 1.11],
+    aurelia: [0.86, 0.80],
+    aren: [0.93, 1.04],
+    narratore: [0.99, 0.86],
+    ismara: [1.05, 1.13],
+    tessa: [1.11, 0.88],
+    ilde: [1.18, 1.16],
+    nira: [1.24, 0.90],
     timo: [1.30, 1.14],
   };
-  for (const [charId, [expPitch, expRate]] of Object.entries(expectedDefaults)) {
+  const orderedProfiles = Object.entries(expectedDefaults).map(([charId, [expPitch, expRate]]) => {
     const profile = CHARACTER_VOICE_PROFILES[charId as keyof typeof CHARACTER_VOICE_PROFILES];
     assert.equal(profile.pitch, expPitch, `${charId} pitch predefinito atteso ${expPitch}`);
     assert.equal(profile.rate, expRate, `${charId} rate predefinito atteso ${expRate}`);
+    return profile;
+  });
+  const uniqueRates = new Set(orderedProfiles.map((p) => p.rate));
+  assert.equal(uniqueRates.size, orderedProfiles.length, 'Ogni voce deve avere velocità distinta');
+  for (let i = 1; i < orderedProfiles.length; i++) {
+    const pitchDiff = Number((orderedProfiles[i].pitch - orderedProfiles[i - 1].pitch).toFixed(2));
+    assert.ok(pitchDiff >= 0.06 && pitchDiff <= 0.07, `Passo tono fuori intervallo: ${pitchDiff}`);
+    assert.notEqual(
+      orderedProfiles[i].rate >= 1.0,
+      orderedProfiles[i - 1].rate >= 1.0,
+      `Velocità non alternata tra ${orderedProfiles[i - 1].voiceId} e ${orderedProfiles[i].voiceId}`
+    );
   }
 
   const makeMockVoice = (name: string, lang = 'it-IT'): SpeechSynthesisVoice =>
@@ -1196,7 +1218,7 @@ delete (globalThis as unknown as { window?: unknown }).window;
       voiceURI: `uri:${name}`,
     }) as unknown as SpeechSynthesisVoice;
 
-  // Con 13 voci italiane installate: 13 assegnazioni tutte diverse rispettando l'ordine di preferenza
+  // Con 16 voci italiane installate: 16 assegnazioni tutte diverse rispettando l'ordine di preferenza
   const fullItalianDeviceVoices = [
     makeMockVoice('Microsoft Elsa Online (Natural) - Italian'),
     makeMockVoice('Microsoft Diego Online (Natural) - Italian'),
@@ -1211,11 +1233,15 @@ delete (globalThis as unknown as { window?: unknown }).window;
     makeMockVoice('Microsoft Paolo Online (Natural) - Italian'),
     makeMockVoice('Microsoft Cosimo Online (Natural) - Italian'),
     makeMockVoice('Microsoft Gianni Online (Natural) - Italian'),
+    makeMockVoice('Microsoft Caterina Online (Natural) - Italian'),
+    makeMockVoice('Microsoft Sergio Online (Natural) - Italian'),
+    makeMockVoice('Microsoft Vittoria Online (Natural) - Italian'),
+    makeMockVoice('Microsoft Federica Online (Natural) - Italian'),
   ];
   const fullMap = assignVoicesToCharacters(fullItalianDeviceVoices, CHARACTER_VOICE_LIST);
-  assert.equal(fullMap.size, 13);
+  assert.equal(fullMap.size, 17);
   const assignedURIs = new Set(Array.from(fullMap.values()).map((v) => v.voiceURI));
-  assert.equal(assignedURIs.size, 13, 'Con abbastanza voci italiane nessuna voce si ripete tra personaggi diversi');
+  assert.equal(assignedURIs.size, 17, 'Con abbastanza voci italiane nessuna voce si ripete tra personaggi diversi');
   assert.ok(fullMap.get('eldrin')?.name.includes('Diego'));
   assert.ok(fullMap.get('nira')?.name.includes('Elsa'));
   assert.ok(fullMap.get('pelagio')?.name.includes('Luca'));
@@ -1226,7 +1252,7 @@ delete (globalThis as unknown as { window?: unknown }).window;
   // Con meno voci dei personaggi (5 voci): principali restano distinti e solo i secondari condividono
   const fiveVoices = fullItalianDeviceVoices.slice(0, 5);
   const compactMap = assignVoicesToCharacters(fiveVoices, CHARACTER_VOICE_LIST);
-  assert.equal(compactMap.size, 13);
+  assert.equal(compactMap.size, 17);
   const topFivePrincipalURIs = new Set(
     (['nira', 'eldrin', 'pelagio', 'aurelia', 'viandante_grigio'] as const).map(
       (id) => compactMap.get(id)?.voiceURI

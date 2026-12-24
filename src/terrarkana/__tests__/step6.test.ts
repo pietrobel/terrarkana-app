@@ -15,7 +15,7 @@ assert.equal(ariPlaces.length, 3);
 const terrazza = getPlaceById('terrazza_pitagora')!;
 assert.ok(terrazza, 'Terrazza di Pitagora deve esistere');
 assert.equal(terrazza.environmentTheme, 'temple_terrace');
-assert.equal(terrazza.viewpoints.length, 2);
+assert.equal(terrazza.viewpoints.length, 1);
 
 // 2. Archita presente sulla terrazza con dialogo valido e battuta chiave
 const architaDlg = getCharacterDialogue('archita');

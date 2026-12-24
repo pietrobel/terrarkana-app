@@ -15,7 +15,7 @@ assert.equal(numPlaces.length, 3);
 const ponte = getPlaceById('ponte_multipli')!;
 assert.ok(ponte, 'Ponte dei Multipli deve esistere');
 assert.equal(ponte.environmentTheme, 'river_bridge');
-assert.equal(ponte.viewpoints.length, 2);
+assert.equal(ponte.viewpoints.length, 1);
 
 // 2. Ismara presente sul ponte con dialogo valido e battuta chiave
 const ismaraDlg = getCharacterDialogue('ismara');

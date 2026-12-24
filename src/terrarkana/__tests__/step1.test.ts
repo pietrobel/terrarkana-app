@@ -48,22 +48,35 @@ for (const adv of ADVENTURES) {
   }
 }
 
-// 2. Ogni luogo ha 2-4 punti di vista; ogni uscita ha etichetta destinazione e ritorno con stile coerente
+// 2. Ogni luogo ha 1 scena unica a 360°; ogni uscita ha direzione fissa e ritorno con stile coerente
 for (const place of PLACES) {
-  assert.ok(
-    place.viewpoints.length >= 2 && place.viewpoints.length <= 4,
-    `${place.id} deve avere tra 2 e 4 punti di vista (trovati ${place.viewpoints.length})`
+  assert.equal(
+    place.viewpoints.length,
+    1,
+    `${place.id} deve avere 1 sola scena a 360 gradi (trovati ${place.viewpoints.length})`
   );
 
   for (const vp of place.viewpoints) {
+    assert.equal(vp.isPanorama360, true, `${place.id}/${vp.id} deve essere una scena 360°`);
     assert.ok(
       vp.objects.length + vp.exits.length >= 1,
       `${place.id}/${vp.id} non può essere vuoto`
     );
     assert.ok(vp.exits.length >= 1, `${place.id}/${vp.id} deve avere almeno un'uscita`);
 
+    for (const obj of vp.objects) {
+      assert.ok(
+        typeof obj.ringAngleDeg === 'number' && obj.ringAngleDeg >= 0 && obj.ringAngleDeg < 360,
+        `Oggetto ${obj.id} in ${place.id} senza ringAngleDeg valido`
+      );
+    }
+
     for (const exit of vp.exits) {
       exitStylesSeen.add(exit.style);
+      assert.ok(
+        exit.direction && ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'].includes(exit.direction),
+        `Uscita ${exit.id} in ${place.id} senza direzione valida`
+      );
       const formattedLabel = formatExitDestinationLabel(exit);
       assert.ok(
         formattedLabel.length > 0 && !/^(uscita:|sentiero verso|arco verso|porta verso|scalinata verso|molo verso)/i.test(formattedLabel),

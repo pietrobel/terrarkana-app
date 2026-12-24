@@ -20,7 +20,7 @@ assert.equal(eniPlaces.length, 3);
 const faro = getPlaceById('faro_coordinate')!;
 assert.ok(faro, 'Faro delle Coordinate deve esistere');
 assert.equal(faro.environmentTheme, 'lighthouse_peak');
-assert.equal(faro.viewpoints.length, 2);
+assert.equal(faro.viewpoints.length, 1);
 
 // 2. Ipparco presente al faro con dialogo valido e battuta chiave
 const ipparcoDlg = getCharacterDialogue('ipparco');

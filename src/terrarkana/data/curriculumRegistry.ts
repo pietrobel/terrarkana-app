@@ -13,6 +13,7 @@ import {
   GameProgressStatus,
 } from '../types.ts';
 import { PLACE_SHEET_BY_ID } from './places/index.ts';
+import { getLumeniaPlaceExerciseDeck } from './lumeniaExercises.ts';
 
 export const HINT_TIER_LABELS: Record<1 | 2 | 3, string> = {
   1: 'Spinta',
@@ -112,6 +113,9 @@ export function getPlaceExerciseDeck(
   placeId: string,
   adventureId: AdventureId
 ): PlaceExerciseSlot[] {
+  if (adventureId === 'preludio') {
+    return getLumeniaPlaceExerciseDeck(placeId);
+  }
   const luogoSpec = ARGOMENTI_CATALOG.luoghi.find((l) => l.luogo === placeId);
   if (!luogoSpec || !Array.isArray(luogoSpec.esercizi) || luogoSpec.esercizi.length === 0) {
     return [];
@@ -252,6 +256,12 @@ export const PLACE_GUIDE_CHARACTERS: Record<
   osservatorio_trama: { characterId: 'timo', characterName: 'Timo' },
   scogliera_segnali: { characterId: 'aurelia', characterName: 'Aurelia' },
   faro_coordinate: { characterId: 'ipparco', characterName: 'Ipparco' },
+  molo_porto_lanterna: { characterId: 'tessa', characterName: 'Tessa' },
+  magazzino_faro: { characterId: 'ermete', characterName: 'Ermete' },
+  galleria_scogliera: { characterId: 'timo_preludio', characterName: 'Timo' },
+  lanterna_faro: { characterId: 'donna_laodice', characterName: 'Donna Laodice' },
+  banchina_pescatori: { characterId: 'tessa', characterName: 'Tessa' },
+  scogliera_gabbiani: { characterId: 'timo_preludio', characterName: 'Timo' },
 };
 
 export const PLACE_HINTS_BY_DIFFICULTY: Record<
@@ -673,6 +683,97 @@ export const PLACE_COMPLETION_EFFECTS: Record<string, PlaceCompletionEffectMeta>
       'Atlante di Ipparco II: I volumi dei cristalli d’ottone in cima alla torre amplificano la luce della Trama su tutto il mare.',
     ],
   },
+  // --- Luoghi di Lumenia (4 nucleo + 2 approfondimenti opzionali) ---
+  molo_porto_lanterna: {
+    placeId: 'molo_porto_lanterna',
+    characterId: 'tessa',
+    characterName: 'Tessa',
+    portraitPath: 'assets/sprites/tessa_ritratto.png',
+    worldChangeSummary:
+      'I conti del Molo del porto tornano al millimetro: Tessa ti consegna la Bussola di Tessa!',
+    completionQuote:
+      '«Il mare non sbaglia, ma i conti sì.»',
+    approfondimentoItemId: 'bussola_porto_lumenia',
+    approfondimentoFragments: [
+      'Diario di Lumenia — Molo del porto: Tessa ha affidato la bussola marinara dopo aver verificato pesi decimali e spartizioni sul molo.',
+      'Diario di Lumenia — Molo del porto: lungo la testata le barche salpano sicure grazie ai conti precisi annotati sulla lastra.',
+    ],
+  },
+  magazzino_faro: {
+    placeId: 'magazzino_faro',
+    characterId: 'ermete',
+    characterName: 'Ermete',
+    portraitPath: 'assets/sprites/ermete_ritratto.png',
+    worldChangeSummary:
+      'La ruota dei cinque settori si è accesa e le misure delle vele sono esatte: Ermete ti consegna la Chiave di ferro antica!',
+    completionQuote:
+      '«Non è la chiave a fare il guardiano, ma chi sa cosa apre.»',
+    approfondimentoItemId: 'chiave_ferro_lumenia',
+    approfondimentoFragments: [
+      'Diario di Lumenia — Magazzino del faro: Ermete ha custodito la pietra a cinque settori (3/5) e le misure delle vele triangolari e rettangolari.',
+      'Diario di Lumenia — Magazzino del faro: la chiave di ferro antica apre la salita ordinata verso la galleria e la cima.',
+    ],
+  },
+  galleria_scogliera: {
+    placeId: 'galleria_scogliera',
+    characterId: 'timo_preludio',
+    characterName: 'Timo',
+    portraitPath: 'assets/sprites/timo_ritratto.png',
+    worldChangeSummary:
+      'I bracieri lungo gli archi della Galleria e scogliera illuminano il cammino verso la Lanterna del faro!',
+    completionQuote:
+      '«Ce l’abbiamo fatta! Tutti gli archi della scogliera brillano fino alla cima della Lanterna!»',
+    approfondimentoItemId: 'bussola_porto_lumenia',
+    approfondimentoFragments: [
+      'Diario di Lumenia — Galleria e scogliera: Timo ha guidato il cammino tra gradini, distanze e sequenze incise sotto gli archi.',
+      'Diario di Lumenia — Galleria e scogliera: dal belvedere sulla roccia si scorge sia la cima del faro sia la scogliera dei gabbiani.',
+    ],
+  },
+  lanterna_faro: {
+    placeId: 'lanterna_faro',
+    characterId: 'donna_laodice',
+    characterName: 'Donna Laodice',
+    portraitPath: 'assets/sprites/donna_laodice_ritratto.png',
+    worldChangeSummary:
+      'I registri della Lanterna sono completi e la grande lente risplende sopra il porto di Lumenia!',
+    completionQuote:
+      '«Ogni riga torna alla perfezione. Quando i quattro luoghi del nucleo sono pronti, il finale di Lumenia ti attende qui in cima!»',
+    approfondimentoItemId: 'chiave_ferro_lumenia',
+    approfondimentoFragments: [
+      'Diario di Lumenia — Lanterna del faro: Donna Laodice ed Ermete hanno chiuso i registri delle fiale d’olio e dei rintocchi di guardia.',
+      'Diario di Lumenia — Lanterna del faro: dalla camera della lente la luce ocra guida ogni nave verso il porto sicuro.',
+    ],
+  },
+  banchina_pescatori: {
+    placeId: 'banchina_pescatori',
+    characterId: 'tessa',
+    characterName: 'Tessa',
+    portraitPath: 'assets/sprites/tessa_ritratto.png',
+    worldChangeSummary:
+      'Hai completato l’approfondimento della Banchina dei pescatori e guadagnato una nuova pagina per il Diario!',
+    completionQuote:
+      '«Che bella mano con le reti e le pesate! Ecco un ricordo della nostra banchina per il tuo Diario.»',
+    approfondimentoItemId: 'rete_fortunata_lumenia',
+    approfondimentoFragments: [
+      'Lumenia — Banchina dei pescatori: Tessa ha raccontato come il porto legga le maree dall’altezza delle bitte e dalle reti asciugate al vento.',
+      'Lumenia — Banchina dei pescatori: tra le ceste del mattino, i pescatori conservano le stesse misure tramandate da generazioni.',
+    ],
+  },
+  scogliera_gabbiani: {
+    placeId: 'scogliera_gabbiani',
+    characterId: 'timo_preludio',
+    characterName: 'Timo',
+    portraitPath: 'assets/sprites/timo_ritratto.png',
+    worldChangeSummary:
+      'Hai completato l’approfondimento della Scogliera dei gabbiani e guadagnato una nuova pagina per il Diario!',
+    completionQuote:
+      '«Che vista quassù! Guarda che piuma bianca ho trovato tra i nidi per il tuo Diario!»',
+    approfondimentoItemId: 'piuma_gabbiano_lumenia',
+    approfondimentoFragments: [
+      'Lumenia — Scogliera dei gabbiani: lassù tra i nidi bianchi, Timo ha fiutato il vecchio sentiero dei segnali che scruta il mare aperto.',
+      'Lumenia — Scogliera dei gabbiani: i segnaventi della punta aiutano le barche a leggere il vento ancora prima di entrare in baia.',
+    ],
+  },
 };
 
 export function getPlaceCompletionEffect(placeId: string): PlaceCompletionEffectMeta | undefined {
@@ -697,7 +798,7 @@ export function isAdventureNucleoCompleted(
   exerciseProgressByPlace: Record<string, number[]>,
   storyFlags: Record<string, boolean>
 ): boolean {
-  if (adventureId === 'chora') return false;
+  if (adventureId === 'chora' || adventureId === 'preludio') return false;
   if (storyFlags[`adventure_nucleo_completed_${adventureId}`]) return true;
   const placeIds = ADVENTURE_MAIN_PLACE_IDS[adventureId];
   return placeIds.every((pid) =>

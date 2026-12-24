@@ -68,6 +68,5 @@ export function buildPartnerSceneObject(
     placeholderColor: partner.accentHex,
     position,
     rotationY: 0,
-    scale: 1,
   };
 }

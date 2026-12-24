@@ -14,6 +14,12 @@ import {
   saveToSlot,
   setActiveProtagonist,
 } from '../storage.ts';
+import {
+  CHARACTER_VOICE_LIST,
+  CHARACTER_VOICE_PROFILES,
+  EDITABLE_VOICE_CHARACTERS,
+} from '../data/voices.ts';
+import { assignVoicesToCharacters } from '../speech.ts';
 
 // 1. Due protagonisti: Aren e Nira, con asset sprite e ritratti registrati
 assert.equal(PROTAGONIST_LIST.length, 2);
@@ -97,5 +103,18 @@ for (const file of [
     assert.ok(!content.includes(term), `Termine vietato "${term}" trovato in ${file}`);
   }
 }
+
+// 5. Aren ha come voce predefinita Google italiano ed è modificabile nel menu "Voci"
+assert.equal(CHARACTER_VOICE_PROFILES.aren.preferredVoices?.[0], 'Google italiano');
+assert.ok(
+  EDITABLE_VOICE_CHARACTERS.some((c) => c.voiceId === 'aren'),
+  'Aren deve comparire tra i personaggi modificabili nel menu Voci'
+);
+const mockVoicesWithGoogle = [
+  { name: 'Microsoft Matteo Online (Natural) - Italian', lang: 'it-IT', localService: false, default: false, voiceURI: 'uri:matteo' },
+  { name: 'Google italiano', lang: 'it-IT', localService: false, default: false, voiceURI: 'uri:google-it' },
+] as unknown as SpeechSynthesisVoice[];
+const assignedWithGoogle = assignVoicesToCharacters(mockVoicesWithGoogle, CHARACTER_VOICE_LIST);
+assert.equal(assignedWithGoogle.get('aren')?.name, 'Google italiano');
 
 console.log('PROTAGONISTS TEST: tutti i controlli Aren/Nira e Ilde sono passati.');

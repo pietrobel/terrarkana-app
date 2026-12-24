@@ -91,7 +91,6 @@ export const AGORA_RAPPORTI_SHEET: PlaceSheet = {
           placeholderColor: '#d97706',
           position: [-0.35, 0, 2.25],
           rotationY: 0,
-          scale: 1,
         },
       ],
       exits: [

@@ -27,17 +27,17 @@ export const CHARACTER_DIALOGUES: Record<string, CharacterDialogueData> = {
         choices: [
           {
             id: 'c_bosco',
-            label: 'Chiedi del sentiero oltre la terrazza',
+            label: 'Dove conduce il sentiero oltre la terrazza?',
             nextNodeId: 'sentiero_bosco',
           },
           {
             id: 'c_torre',
-            label: 'Chiedi della Torre del Primo Legame',
+            label: 'Cos’è la Torre del Primo Legame?',
             nextNodeId: 'storia_torre',
           },
           {
             id: 'c_stele',
-            label: 'Chiedi della Stele della Trama',
+            label: 'Come funziona la Stele della Trama?',
             nextNodeId: 'indizio_stele',
           },
           {
@@ -69,12 +69,12 @@ export const CHARACTER_DIALOGUES: Record<string, CharacterDialogueData> = {
         choices: [
           {
             id: 'c_torre_2',
-            label: 'Chiedi della Torre del Primo Legame',
+            label: 'Cos’è la Torre del Primo Legame?',
             nextNodeId: 'storia_torre',
           },
           {
             id: 'c_stele_2',
-            label: 'Chiedi della Stele della Trama',
+            label: 'Come funziona la Stele della Trama?',
             nextNodeId: 'indizio_stele',
           },
           {
@@ -99,12 +99,12 @@ export const CHARACTER_DIALOGUES: Record<string, CharacterDialogueData> = {
         choices: [
           {
             id: 'c_bosco_2',
-            label: 'Chiedi del sentiero oltre la terrazza',
+            label: 'Dove conduce il sentiero oltre la terrazza?',
             nextNodeId: 'sentiero_bosco',
           },
           {
             id: 'c_stele_3',
-            label: 'Chiedi della Stele della Trama',
+            label: 'Come funziona la Stele della Trama?',
             nextNodeId: 'indizio_stele',
           },
           {
@@ -129,7 +129,7 @@ export const CHARACTER_DIALOGUES: Record<string, CharacterDialogueData> = {
         choices: [
           {
             id: 'c_bosco_3',
-            label: 'Chiedi del sentiero oltre la terrazza',
+            label: 'Dove conduce il sentiero oltre la terrazza?',
             nextNodeId: 'sentiero_bosco',
           },
           {
@@ -172,13 +172,13 @@ export const CHARACTER_DIALOGUES: Record<string, CharacterDialogueData> = {
         choices: [
           {
             id: 'c_forziere',
-            label: 'Chiedi cosa si nasconde al Cippo del Bosco',
+            label: 'Cosa si nasconde al Cippo del Bosco?',
             nextNodeId: 'forziere_segreto',
           },
           {
-            id: 'c_oblio',
-            label: 'Chiedi cosa ha notato dell’Oblio',
-            nextNodeId: 'storia_oblio',
+            id: 'c_chi_sei',
+            label: 'Chi sei veramente?',
+            nextNodeId: 'identita_misteriosa',
           },
           {
             id: 'c_chiudi',
@@ -205,15 +205,15 @@ export const CHARACTER_DIALOGUES: Record<string, CharacterDialogueData> = {
         choices: [
           {
             id: 'c_oblio_2',
-            label: 'Chiedi dell’Oblio',
+            label: 'Cosa puoi dirmi dell’Oblio?',
             nextNodeId: 'storia_oblio',
           },
           {
             id: 'c_vero_nome_2',
-            label: 'Chiedi il suo vero nome',
-            nextNodeId: 'rivelazione_aurel',
+            label: 'Qual è il tuo vero nome?',
+            nextNodeId: 'identita_misteriosa',
             requiresFlag: 'numeralia_cristallo_rivelato',
-            hideIfFlag: 'aurel_rivelato',
+            hideIfFlag: 'torre_primo_legame_accesa',
           },
           {
             id: 'c_chiudi_2',
@@ -233,19 +233,49 @@ export const CHARACTER_DIALOGUES: Record<string, CharacterDialogueData> = {
         choices: [
           {
             id: 'c_forziere_2',
-            label: 'Chiedi del Cippo del Bosco',
+            label: 'Cosa puoi dirmi del Cippo del Bosco?',
             nextNodeId: 'forziere_segreto',
           },
           {
             id: 'c_vero_nome_3',
-            label: 'Chiedi il suo vero nome',
-            nextNodeId: 'rivelazione_aurel',
+            label: 'Qual è il tuo vero nome?',
+            nextNodeId: 'identita_misteriosa',
             requiresFlag: 'numeralia_cristallo_rivelato',
-            hideIfFlag: 'aurel_rivelato',
+            hideIfFlag: 'torre_primo_legame_accesa',
           },
           {
             id: 'c_chiudi_3',
             label: 'Riprendi il cammino',
+            nextNodeId: 'congedo',
+          },
+        ],
+      },
+      identita_misteriosa: {
+        id: 'identita_misteriosa',
+        lines: [
+          {
+            speaker: 'character',
+            text: 'Un nome è come una mappa: si legge davvero soltanto quando tutte le strade tornano a riunirsi.',
+          },
+          {
+            speaker: 'character',
+            text: 'Per ora chiamami soltanto il Viandante. Ho camminato tra queste pietre ben prima che la nebbia scendesse sui sentieri, ma solo quando la Torre tornerà a splendere saprai chi ha vegliato sui passi dei messaggeri.',
+          },
+        ],
+        choices: [
+          {
+            id: 'c_mistero_forziere',
+            label: 'Cosa si nasconde al Cippo del Bosco?',
+            nextNodeId: 'forziere_segreto',
+          },
+          {
+            id: 'c_mistero_oblio',
+            label: 'Cosa hai notato dell’Oblio?',
+            nextNodeId: 'storia_oblio',
+          },
+          {
+            id: 'c_mistero_chiudi',
+            label: 'Rispetterò il tuo segreto',
             nextNodeId: 'congedo',
           },
         ],
@@ -255,15 +285,15 @@ export const CHARACTER_DIALOGUES: Record<string, CharacterDialogueData> = {
         lines: [
           {
             speaker: 'character',
-            text: 'Hai dimostrato di meritare fiducia. Mi hai chiesto il mio nome: il cappuccio può finalmente scendere.',
+            text: 'I fili di Sommaterra si sono finalmente ricongiunti nella luce della Torre.',
           },
           {
             speaker: 'character',
-            text: 'Il mio vero nome è Aurel. Custodisco i sentieri antichi della Trama e da ora puoi rivolgerti a me a volto scoperto.',
+            text: 'Ora il cappuccio può scendere: il mio vero nome è Aurel.',
             isKeyLine: true,
             unlocksFlag: 'aurel_rivelato',
             clueSummary:
-              'Aurel (Viandante Grigio): ha abbassato il cappuccio e rivelato il suo vero nome nel Bosco delle Pietre Incise.',
+              'Aurel (Viandante Grigio): durante il finale della Torre del Primo Legame ha abbassato il cappuccio e rivelato il suo vero nome.',
           },
         ],
         endsDialogue: true,
@@ -301,12 +331,12 @@ export const CHARACTER_DIALOGUES: Record<string, CharacterDialogueData> = {
         choices: [
           {
             id: 'c_aurel_forziere',
-            label: 'Ricorda cosa si trova al Cippo del Bosco',
+            label: 'Cosa si trova al Cippo del Bosco?',
             nextNodeId: 'forziere_segreto',
           },
           {
             id: 'c_aurel_oblio',
-            label: 'Chiedi cosa ha notato dell’Oblio',
+            label: 'Cosa hai notato dell’Oblio?',
             nextNodeId: 'storia_oblio',
           },
           {
@@ -331,7 +361,7 @@ export const CHARACTER_DIALOGUES: Record<string, CharacterDialogueData> = {
         choices: [
           {
             id: 'c_aurel_oblio_2',
-            label: 'Chiedi dell’Oblio',
+            label: 'Cosa puoi dirmi dell’Oblio?',
             nextNodeId: 'storia_oblio',
           },
           {
@@ -352,7 +382,7 @@ export const CHARACTER_DIALOGUES: Record<string, CharacterDialogueData> = {
         choices: [
           {
             id: 'c_aurel_forziere_2',
-            label: 'Chiedi del Cippo del Bosco',
+            label: 'Cosa puoi dirmi del Cippo del Bosco?',
             nextNodeId: 'forziere_segreto',
           },
           {
@@ -395,12 +425,12 @@ export const CHARACTER_DIALOGUES: Record<string, CharacterDialogueData> = {
         choices: [
           {
             id: 'c_porto',
-            label: 'Chiedi dove conduce la scalinata del porto',
+            label: 'Dove conduce la scalinata del porto?',
             nextNodeId: 'accesso_molo',
           },
           {
             id: 'c_bilancia',
-            label: 'Chiedi del Piedistallo dei Pesi',
+            label: 'Come funziona il Piedistallo dei Pesi?',
             nextNodeId: 'segreto_bilancia',
           },
           {
@@ -428,7 +458,7 @@ export const CHARACTER_DIALOGUES: Record<string, CharacterDialogueData> = {
         choices: [
           {
             id: 'c_bilancia_2',
-            label: 'Chiedi del Piedistallo dei Pesi',
+            label: 'Come funziona il Piedistallo dei Pesi?',
             nextNodeId: 'segreto_bilancia',
           },
           {
@@ -449,7 +479,7 @@ export const CHARACTER_DIALOGUES: Record<string, CharacterDialogueData> = {
         choices: [
           {
             id: 'c_porto_2',
-            label: 'Chiedi del Molo delle Bilance',
+            label: 'Cosa c’è al Molo delle Bilance?',
             nextNodeId: 'accesso_molo',
           },
           {
@@ -492,12 +522,12 @@ export const CHARACTER_DIALOGUES: Record<string, CharacterDialogueData> = {
         choices: [
           {
             id: 'c_peso',
-            label: 'Chiedi del Contrappeso di Bronzo',
+            label: 'Dove trovo il Contrappeso di Bronzo?',
             nextNodeId: 'contrappeso_info',
           },
           {
             id: 'c_faro',
-            label: 'Chiedi della Punta della Lanterna',
+            label: 'Cosa c’è alla Punta della Lanterna?',
             nextNodeId: 'lanterna_info',
           },
           {
@@ -521,7 +551,7 @@ export const CHARACTER_DIALOGUES: Record<string, CharacterDialogueData> = {
         choices: [
           {
             id: 'c_faro_2',
-            label: 'Chiedi della Punta della Lanterna',
+            label: 'Cosa c’è alla Punta della Lanterna?',
             nextNodeId: 'lanterna_info',
           },
           {
@@ -542,7 +572,7 @@ export const CHARACTER_DIALOGUES: Record<string, CharacterDialogueData> = {
         choices: [
           {
             id: 'c_peso_2',
-            label: 'Chiedi del Contrappeso di Bronzo',
+            label: 'Dove trovo il Contrappeso di Bronzo?',
             nextNodeId: 'contrappeso_info',
           },
           {
@@ -585,12 +615,12 @@ export const CHARACTER_DIALOGUES: Record<string, CharacterDialogueData> = {
         choices: [
           {
             id: 'c_scogliera',
-            label: 'Chiedi dove porta il sentiero sul promontorio',
+            label: 'Dove porta il sentiero sul promontorio?',
             nextNodeId: 'accesso_scogliera',
           },
           {
             id: 'c_lente',
-            label: 'Chiedi del Quadrante del Belvedere',
+            label: 'Come funziona il Quadrante del Belvedere?',
             nextNodeId: 'lente_info',
           },
           {
@@ -614,7 +644,7 @@ export const CHARACTER_DIALOGUES: Record<string, CharacterDialogueData> = {
         choices: [
           {
             id: 'c_lente_2',
-            label: 'Chiedi del Quadrante del Belvedere',
+            label: 'Come funziona il Quadrante del Belvedere?',
             nextNodeId: 'lente_info',
           },
           {
@@ -635,7 +665,7 @@ export const CHARACTER_DIALOGUES: Record<string, CharacterDialogueData> = {
         choices: [
           {
             id: 'c_scogliera_2',
-            label: 'Chiedi del sentiero sul promontorio',
+            label: 'Cosa puoi dirmi del sentiero sul promontorio?',
             nextNodeId: 'accesso_scogliera',
           },
           {
@@ -678,12 +708,12 @@ export const CHARACTER_DIALOGUES: Record<string, CharacterDialogueData> = {
         choices: [
           {
             id: 'c_insenatura',
-            label: 'Chiedi dell’Insenatura delle Barche',
+            label: 'Cosa si trova nell’Insenatura delle Barche?',
             nextNodeId: 'insenatura_info',
           },
           {
             id: 'c_segnale',
-            label: 'Chiedi a cosa serve l’obelisco inclinato',
+            label: 'A cosa serve l’obelisco inclinato?',
             nextNodeId: 'segnale_info',
           },
           {
@@ -707,7 +737,7 @@ export const CHARACTER_DIALOGUES: Record<string, CharacterDialogueData> = {
         choices: [
           {
             id: 'c_segnale_2',
-            label: 'Chiedi a cosa serve l’obelisco inclinato',
+            label: 'A cosa serve l’obelisco inclinato?',
             nextNodeId: 'segnale_info',
           },
           {
@@ -728,7 +758,7 @@ export const CHARACTER_DIALOGUES: Record<string, CharacterDialogueData> = {
         choices: [
           {
             id: 'c_insenatura_2',
-            label: 'Chiedi dell’Insenatura delle Barche',
+            label: 'Cosa si trova nell’Insenatura delle Barche?',
             nextNodeId: 'insenatura_info',
           },
           {
@@ -775,12 +805,12 @@ export const CHARACTER_DIALOGUES: Record<string, CharacterDialogueData> = {
         choices: [
           {
             id: 'c_nodo',
-            label: 'Chiedi dell’Altare sulla Testata del Ponte',
+            label: 'Cosa c’è sull’Altare alla Testata del Ponte?',
             nextNodeId: 'altare_info',
           },
           {
             id: 'c_abaco',
-            label: 'Chiedi dell’Abaco di Pietra',
+            label: 'Come funziona l’Abaco di Pietra?',
             nextNodeId: 'abaco_info',
           },
           {
@@ -804,7 +834,7 @@ export const CHARACTER_DIALOGUES: Record<string, CharacterDialogueData> = {
         choices: [
           {
             id: 'c_abaco_2',
-            label: 'Chiedi dell’Abaco di Pietra',
+            label: 'Come funziona l’Abaco di Pietra?',
             nextNodeId: 'abaco_info',
           },
           {
@@ -825,7 +855,7 @@ export const CHARACTER_DIALOGUES: Record<string, CharacterDialogueData> = {
         choices: [
           {
             id: 'c_nodo_2',
-            label: 'Chiedi dell’Altare sulla Testata',
+            label: 'Cosa c’è sull’Altare sulla Testata?',
             nextNodeId: 'altare_info',
           },
           {
@@ -872,12 +902,12 @@ export const CHARACTER_DIALOGUES: Record<string, CharacterDialogueData> = {
         choices: [
           {
             id: 'c_altare_arithmos',
-            label: 'Chiedi dell’Altare del Nodo di Arithmos',
+            label: 'Dove si trova l’Altare del Nodo di Arithmos?',
             nextNodeId: 'altare_info',
           },
           {
             id: 'c_colonna_percentuali',
-            label: 'Chiedi della Colonna delle Percentuali',
+            label: 'Come funziona la Colonna delle Percentuali?',
             nextNodeId: 'colonna_info',
           },
           {
@@ -901,7 +931,7 @@ export const CHARACTER_DIALOGUES: Record<string, CharacterDialogueData> = {
         choices: [
           {
             id: 'c_colonna_2',
-            label: 'Chiedi della Colonna delle Percentuali',
+            label: 'Come funziona la Colonna delle Percentuali?',
             nextNodeId: 'colonna_info',
           },
           {
@@ -922,7 +952,7 @@ export const CHARACTER_DIALOGUES: Record<string, CharacterDialogueData> = {
         choices: [
           {
             id: 'c_altare_2',
-            label: 'Chiedi dell’Altare del Nodo di Arithmos',
+            label: 'Dove si trova l’Altare del Nodo di Arithmos?',
             nextNodeId: 'altare_info',
           },
           {
@@ -969,12 +999,12 @@ export const CHARACTER_DIALOGUES: Record<string, CharacterDialogueData> = {
         choices: [
           {
             id: 'c_altare_enigmora',
-            label: 'Chiedi dell’Altare del Nodo di Enigmora',
+            label: 'Dove si trova l’Altare del Nodo di Enigmora?',
             nextNodeId: 'altare_info',
           },
           {
             id: 'c_quadrante_faro',
-            label: 'Chiedi del Quadrante di Ottone',
+            label: 'Come funziona il Quadrante di Ottone?',
             nextNodeId: 'quadrante_info',
           },
           {
@@ -998,7 +1028,7 @@ export const CHARACTER_DIALOGUES: Record<string, CharacterDialogueData> = {
         choices: [
           {
             id: 'c_quadrante_2',
-            label: 'Chiedi del Quadrante di Ottone',
+            label: 'Come funziona il Quadrante di Ottone?',
             nextNodeId: 'quadrante_info',
           },
           {
@@ -1019,7 +1049,7 @@ export const CHARACTER_DIALOGUES: Record<string, CharacterDialogueData> = {
         choices: [
           {
             id: 'c_altare_2',
-            label: 'Chiedi dell’Altare del Nodo di Enigmora',
+            label: 'Dove si trova l’Altare del Nodo di Enigmora?',
             nextNodeId: 'altare_info',
           },
           {
@@ -1072,12 +1102,12 @@ export const CHARACTER_DIALOGUES: Record<string, CharacterDialogueData> = {
           },
           {
             id: 'c_storia_aren',
-            label: 'Chiedi cosa ricorda della Torre del Primo Legame',
+            label: 'Cosa ricordi della Torre del Primo Legame?',
             nextNodeId: 'storia_legame',
           },
           {
             id: 'c_appunti_aren',
-            label: 'Chiedi un consiglio sugli enigmi di Sommaterra',
+            label: 'Che consiglio mi dai sugli enigmi di Sommaterra?',
             nextNodeId: 'consiglio_viaggio',
           },
           {
@@ -1191,12 +1221,12 @@ export const CHARACTER_DIALOGUES: Record<string, CharacterDialogueData> = {
           },
           {
             id: 'c_storia_nira',
-            label: 'Chiedi come vi siete orientati dopo l’Oblio',
+            label: 'Come vi siete orientati dopo l’Oblio?',
             nextNodeId: 'storia_legame',
           },
           {
             id: 'c_appunti_nira',
-            label: 'Chiedi cosa hai notato in questa zona',
+            label: 'Cosa hai notato in questa zona?',
             nextNodeId: 'consiglio_viaggio',
           },
           {
@@ -1304,18 +1334,18 @@ export const CHARACTER_DIALOGUES: Record<string, CharacterDialogueData> = {
         choices: [
           {
             id: 'c_accetta_chora',
-            label: 'Chiedi della traversata e della commissione',
+            label: 'Puoi parlarmi della traversata e della commissione?',
             nextNodeId: 'commissione',
             hideIfFlag: 'chora_missione_pelagio',
           },
           {
             id: 'c_tariffe_chora',
-            label: 'Chiedi quanto costa il viaggio in barca',
+            label: 'Quanto costa il viaggio in barca?',
             nextNodeId: 'tariffe',
           },
           {
             id: 'c_stato_ritorno',
-            label: 'Chiedi cosa accade al ritorno',
+            label: 'Cosa accade al ritorno?',
             nextNodeId: 'ritorno_info',
           },
           {
@@ -1353,7 +1383,7 @@ export const CHARACTER_DIALOGUES: Record<string, CharacterDialogueData> = {
           },
           {
             id: 'c_tariffe_2',
-            label: 'Chiedi dei viaggi successivi',
+            label: 'Come funzionano i viaggi successivi?',
             nextNodeId: 'tariffe',
           },
           {
@@ -1384,13 +1414,13 @@ export const CHARACTER_DIALOGUES: Record<string, CharacterDialogueData> = {
         choices: [
           {
             id: 'c_comm_2',
-            label: 'Chiedi della commissione per Callisto',
+            label: 'Qual è la commissione per Callisto?',
             nextNodeId: 'commissione',
             hideIfFlag: 'chora_missione_pelagio',
           },
           {
             id: 'c_ritorno_2',
-            label: 'Chiedi del viaggio di ritorno',
+            label: 'Come funziona il viaggio di ritorno?',
             nextNodeId: 'ritorno_info',
           },
           {
@@ -1411,7 +1441,7 @@ export const CHARACTER_DIALOGUES: Record<string, CharacterDialogueData> = {
         choices: [
           {
             id: 'c_comm_3',
-            label: 'Chiedi della commissione',
+            label: 'Qual è la commissione?',
             nextNodeId: 'commissione',
             hideIfFlag: 'chora_missione_pelagio',
           },
@@ -1471,12 +1501,12 @@ export const CHARACTER_DIALOGUES: Record<string, CharacterDialogueData> = {
           },
           {
             id: 'c_santuari_info',
-            label: 'Chiedi come sono disposti i santuari dell’isola',
+            label: 'Come sono disposti i santuari dell’isola?',
             nextNodeId: 'santuari_mappa',
           },
           {
             id: 'c_pelagio_chora_info',
-            label: 'Chiedi quando ritorna Pelagio',
+            label: 'Quando ritorna Pelagio?',
             nextNodeId: 'pelagio_ritorna',
           },
           {
@@ -1505,7 +1535,7 @@ export const CHARACTER_DIALOGUES: Record<string, CharacterDialogueData> = {
         choices: [
           {
             id: 'c_santuari_dopo',
-            label: 'Chiedi quale santuario visitare per primo',
+            label: 'Quale santuario mi consigli per primo?',
             nextNodeId: 'santuari_mappa',
           },
           {
@@ -1546,7 +1576,7 @@ export const CHARACTER_DIALOGUES: Record<string, CharacterDialogueData> = {
           },
           {
             id: 'c_pelagio_2',
-            label: 'Chiedi della barca del ritorno',
+            label: 'Quando riparte la barca del ritorno?',
             nextNodeId: 'pelagio_ritorna',
           },
           {
@@ -1567,7 +1597,7 @@ export const CHARACTER_DIALOGUES: Record<string, CharacterDialogueData> = {
         choices: [
           {
             id: 'c_santuari_3',
-            label: 'Chiedi dei santuari dell’isola',
+            label: 'Cosa puoi dirmi dei santuari dell’isola?',
             nextNodeId: 'santuari_mappa',
           },
           {
@@ -1610,7 +1640,7 @@ export const CHARACTER_DIALOGUES: Record<string, CharacterDialogueData> = {
         choices: [
           {
             id: 'c_info_ritorno_sempre',
-            label: 'Chiedi se il viaggio di ritorno è sempre attivo',
+            label: 'Il viaggio di ritorno è sempre attivo?',
             nextNodeId: 'ritorno_garantito',
           },
           {
@@ -1635,7 +1665,7 @@ export const CHARACTER_DIALOGUES: Record<string, CharacterDialogueData> = {
         choices: [
           {
             id: 'c_chora_vicino',
-            label: 'Chiedi dove trovare il primo santuario',
+            label: 'Dove si trova il primo santuario?',
             nextNodeId: 'santuari_porto',
           },
           {
@@ -1656,7 +1686,7 @@ export const CHARACTER_DIALOGUES: Record<string, CharacterDialogueData> = {
         choices: [
           {
             id: 'c_ritorno_da_santuari',
-            label: 'Chiedi del viaggio di ritorno',
+            label: 'Come funziona il viaggio di ritorno?',
             nextNodeId: 'ritorno_garantito',
           },
           {
@@ -1703,12 +1733,12 @@ export const CHARACTER_DIALOGUES: Record<string, CharacterDialogueData> = {
         choices: [
           {
             id: 'c_nereo_traversata',
-            label: 'Chiedi delle missioni sull’acqua',
+            label: 'Che missioni ci sono sull’acqua?',
             nextNodeId: 'missioni_acqua',
           },
           {
             id: 'c_nereo_pelagio',
-            label: 'Chiedi del ruolo di Pelagio sul pontile',
+            label: 'Qual è il ruolo di Pelagio sul pontile?',
             nextNodeId: 'lavoro_con_pelagio',
           },
           {
@@ -1733,7 +1763,7 @@ export const CHARACTER_DIALOGUES: Record<string, CharacterDialogueData> = {
         choices: [
           {
             id: 'c_nereo_pelagio_2',
-            label: 'Chiedi della commissione di Pelagio',
+            label: 'Qual è la commissione di Pelagio?',
             nextNodeId: 'lavoro_con_pelagio',
           },
           {
@@ -1754,7 +1784,7 @@ export const CHARACTER_DIALOGUES: Record<string, CharacterDialogueData> = {
         choices: [
           {
             id: 'c_nereo_traversata_2',
-            label: 'Chiedi delle missioni sull’acqua',
+            label: 'Che missioni ci sono sull’acqua?',
             nextNodeId: 'missioni_acqua',
           },
           {
@@ -1797,7 +1827,7 @@ export const CHARACTER_DIALOGUES: Record<string, CharacterDialogueData> = {
         choices: [
           {
             id: 'c_pelagio_chora_callisto',
-            label: 'Chiedi dove trovare Callisto',
+            label: 'Dove posso trovare Callisto?',
             nextNodeId: 'dove_callisto',
           },
           {
@@ -1822,7 +1852,7 @@ export const CHARACTER_DIALOGUES: Record<string, CharacterDialogueData> = {
         choices: [
           {
             id: 'c_pelagio_chora_ritorno',
-            label: 'Chiedi del battello di ritorno',
+            label: 'Come funziona il battello di ritorno?',
             nextNodeId: 'ritorno_info',
           },
           {
@@ -1843,7 +1873,7 @@ export const CHARACTER_DIALOGUES: Record<string, CharacterDialogueData> = {
         choices: [
           {
             id: 'c_pelagio_chora_callisto_2',
-            label: 'Chiedi di Callisto',
+            label: 'Chi è Callisto?',
             nextNodeId: 'dove_callisto',
           },
           {
@@ -1865,6 +1895,404 @@ export const CHARACTER_DIALOGUES: Record<string, CharacterDialogueData> = {
       },
     },
   },
+
+  // --- Personaggi del Preludio "Il porto della Lanterna" ---
+  tessa: {
+    characterId: 'tessa',
+    name: 'Tessa',
+    role: 'Pescatrice del Porto',
+    portraitPath: 'assets/sprites/tessa_ritratto.png',
+    placeholderColor: '#0f766e',
+    voiceProfile: CHARACTER_VOICE_PROFILES.tessa,
+    initialNodeId: 'saluto',
+    nodes: {
+      saluto: {
+        id: 'saluto',
+        lines: [
+          {
+            speaker: 'character',
+            text: 'Ehi, finalmente qualcuno con lo sguardo sveglio sul molo! Qui al porto della Lanterna le maree cambiano umore più in fretta dei gabbiani.',
+          },
+        ],
+        choices: [
+          {
+            id: 'c_tessa_porto',
+            label: 'Come possiamo muoverci nel porto?',
+            nextNodeId: 'guida_porto',
+          },
+          {
+            id: 'c_tessa_banchina',
+            label: 'Cosa c’è alla Banchina dei pescatori?',
+            nextNodeId: 'banchina_info',
+          },
+          {
+            id: 'c_tessa_esci',
+            label: 'A presto, Tessa!',
+            nextNodeId: 'congedo',
+          },
+        ],
+      },
+      guida_porto: {
+        id: 'guida_porto',
+        lines: [
+          {
+            speaker: 'character',
+            text: 'Il percorso principale sale dal Molo del porto al Magazzino del faro, prosegue nella Galleria e scogliera e arriva fino alla Lanterna del faro.',
+            isKeyLine: true,
+            unlocksFlag: 'preludio_tessa_rotta',
+            clueSummary:
+              'Tessa (Molo del porto): il percorso di Lumenia attraversa Molo del porto, Magazzino del faro, Galleria e scogliera e Lanterna del faro.',
+          },
+        ],
+        choices: [
+          {
+            id: 'c_tessa_banchina_2',
+            label: 'Cosa c’è alla Banchina dei pescatori?',
+            nextNodeId: 'banchina_info',
+          },
+          {
+            id: 'c_tessa_esci_2',
+            label: 'Grazie per le indicazioni!',
+            nextNodeId: 'congedo',
+          },
+        ],
+      },
+      banchina_info: {
+        id: 'banchina_info',
+        lines: [
+          {
+            speaker: 'character',
+            text: 'Se ti va di deviare, la Banchina dei pescatori è proprio qui accanto. Non è obbligatoria per salire alla Lanterna, ma regala un ricordo prezioso per il Diario.',
+          },
+        ],
+        choices: [
+          {
+            id: 'c_tessa_porto_2',
+            label: 'Qual è la strada per il faro?',
+            nextNodeId: 'guida_porto',
+          },
+          {
+            id: 'c_tessa_esci_3',
+            label: 'Ci farò un salto!',
+            nextNodeId: 'congedo',
+          },
+        ],
+      },
+      congedo: {
+        id: 'congedo',
+        lines: [
+          {
+            speaker: 'character',
+            text: 'Buon vento! Se ti servono cime asciutte o una mano con le casse di pesce, mi trovi sempre qui.',
+          },
+        ],
+        endsDialogue: true,
+      },
+    },
+  },
+
+  ermete: {
+    characterId: 'ermete',
+    name: 'Ermete',
+    role: 'Guardiano del Faro',
+    portraitPath: 'assets/sprites/ermete_ritratto.png',
+    placeholderColor: '#92400e',
+    voiceProfile: CHARACTER_VOICE_PROFILES.ermete,
+    initialNodeId: 'saluto',
+    nodes: {
+      saluto: {
+        id: 'saluto',
+        lines: [
+          {
+            speaker: 'character',
+            text: 'Un momento! Tutto al faro va registrato con precisione: misure esatte, cime in ordine e ogni lampada pulita prima del crepuscolo.',
+          },
+        ],
+        choices: [
+          {
+            id: 'c_ermete_finale_lumenia',
+            label: 'Riaccendi la Lanterna (Finale di Lumenia)',
+            nextNodeId: 'congedo',
+            requiresFlag: 'lumenia_finale_sbloccato',
+            action: 'open_lumenia_finale',
+          },
+          {
+            id: 'c_ermete_faro',
+            label: 'Come si raggiunge la Lanterna?',
+            nextNodeId: 'lanterna_info',
+          },
+          {
+            id: 'c_ermete_regole',
+            label: 'Cosa dobbiamo completare qui?',
+            nextNodeId: 'regole_nucleo',
+          },
+          {
+            id: 'c_ermete_esci',
+            label: 'Sarò preciso, Ermete.',
+            nextNodeId: 'congedo',
+          },
+        ],
+      },
+      lanterna_info: {
+        id: 'lanterna_info',
+        lines: [
+          {
+            speaker: 'character',
+            text: 'Dal Magazzino del faro imbocca la Galleria e scogliera; da lì la scalinata sale direttamente al sagrato della Lanterna del faro. Non lasciare porte aperte alle correnti!',
+            isKeyLine: true,
+            unlocksFlag: 'preludio_ermete_accesso',
+            clueSummary:
+              'Ermete (Faro): dal Magazzino si passa nella Galleria e scogliera, poi si sale alla Lanterna del faro.',
+          },
+        ],
+        choices: [
+          {
+            id: 'c_ermete_regole_2',
+            label: 'Cosa dobbiamo completare qui?',
+            nextNodeId: 'regole_nucleo',
+          },
+          {
+            id: 'c_ermete_esci_2',
+            label: 'Ricevuto!',
+            nextNodeId: 'congedo',
+          },
+        ],
+      },
+      regole_nucleo: {
+        id: 'regole_nucleo',
+        lines: [
+          {
+            speaker: 'character',
+            text: 'Quattro tappe principali bastano a riaccendere la Lanterna: Molo, Magazzino, Galleria e scogliera e Lanterna stessa. La Banchina dei pescatori e la Scogliera dei gabbiani sono deviazioni facoltative.',
+          },
+        ],
+        choices: [
+          {
+            id: 'c_ermete_faro_2',
+            label: 'Qual è il percorso giusto?',
+            nextNodeId: 'lanterna_info',
+          },
+          {
+            id: 'c_ermete_esci_3',
+            label: 'Grazie, guardiano.',
+            nextNodeId: 'congedo',
+          },
+        ],
+      },
+      congedo: {
+        id: 'congedo',
+        lines: [
+          {
+            speaker: 'character',
+            text: 'Procedi con metodo e controlla due volte ogni misura. La luce del faro non tollera approssimazioni.',
+          },
+        ],
+        endsDialogue: true,
+      },
+    },
+  },
+
+  donna_laodice: {
+    characterId: 'donna_laodice',
+    name: 'Donna Laodice',
+    role: 'Scriba del Porto',
+    portraitPath: 'assets/sprites/donna_laodice_ritratto.png',
+    placeholderColor: '#1d4ed8',
+    voiceProfile: CHARACTER_VOICE_PROFILES.donna_laodice,
+    initialNodeId: 'saluto',
+    nodes: {
+      saluto: {
+        id: 'saluto',
+        lines: [
+          {
+            speaker: 'character',
+            text: 'Ben arrivati tra i miei registri. Ogni cassa d’olio, ogni vela e ogni nome passato dal porto della Lanterna merita una riga ordinata con cura.',
+          },
+          {
+            speaker: 'player',
+            text: 'Siamo pronti ad annotare ogni tappa del porto della Lanterna. Da dove possiamo cominciare?',
+          },
+        ],
+        choices: [
+          {
+            id: 'c_laodice_finale_lumenia',
+            label: 'Ricevi la Bussola e la Lettera (Finale di Lumenia)',
+            nextNodeId: 'congedo',
+            requiresFlag: 'lumenia_finale_sbloccato',
+            action: 'open_lumenia_finale',
+          },
+          {
+            id: 'c_laodice_registra_partenza',
+            label: 'Registra la partenza al porto',
+            nextNodeId: 'registra_partenza',
+            hideIfFlag: 'preludio_partenza_registrata',
+          },
+          {
+            id: 'c_laodice_registri',
+            label: 'Come funzionano i registri del magazzino?',
+            nextNodeId: 'registri_info',
+          },
+          {
+            id: 'c_laodice_esci',
+            label: 'A presto, Donna Laodice.',
+            nextNodeId: 'congedo',
+          },
+        ],
+      },
+      registra_partenza: {
+        id: 'registra_partenza',
+        lines: [
+          {
+            speaker: 'character',
+            text: 'Benvenuto al porto della Lanterna! Annoto subito il tuo nome e quello di Timo sul registro delle partenze: da qui inizia il cammino verso il Magazzino del faro, la Galleria e scogliera e la Lanterna del faro.',
+            isKeyLine: true,
+            unlocksFlag: 'preludio_partenza_registrata',
+            clueSummary:
+              'Donna Laodice (Molo del porto): partenza registrata ufficialmente per il porto della Lanterna.',
+          },
+        ],
+        choices: [
+          {
+            id: 'c_laodice_partenza_registri',
+            label: 'Come funzionano i registri del magazzino?',
+            nextNodeId: 'registri_info',
+          },
+          {
+            id: 'c_laodice_partenza_esci',
+            label: 'Grazie, cominciamo subito!',
+            nextNodeId: 'congedo',
+          },
+        ],
+      },
+      registri_info: {
+        id: 'registri_info',
+        lines: [
+          {
+            speaker: 'character',
+            text: 'Qui custodisco le misure e gli inventari della lanterna. Quando avrai raccolto le prove dei quattro luoghi del nucleo, il finale di Lumenia sarà pronto ad aprirsi.',
+            isKeyLine: true,
+            unlocksFlag: 'preludio_laodice_registri',
+            clueSummary:
+              'Donna Laodice (Magazzino del faro): i quattro luoghi del nucleo aprono il finale di Lumenia.',
+          },
+        ],
+        choices: [
+          {
+            id: 'c_laodice_approfondimenti_2',
+            label: 'Dove si trovano i frammenti del Diario?',
+            nextNodeId: 'diario_info',
+          },
+          {
+            id: 'c_laodice_esci_2',
+            label: 'Tornerò presto!',
+            nextNodeId: 'congedo',
+          },
+        ],
+      },
+      diario_info: {
+        id: 'diario_info',
+        lines: [
+          {
+            speaker: 'character',
+            text: 'Sia alla Banchina dei pescatori sia sulla Scogliera dei gabbiani si nascondono pagine facoltative. Non ti impediscono di procedere, ma arricchiscono il tuo Diario.',
+          },
+        ],
+        choices: [
+          {
+            id: 'c_laodice_registri_2',
+            label: 'Quali sono i quattro luoghi principali?',
+            nextNodeId: 'registri_info',
+          },
+          {
+            id: 'c_laodice_esci_3',
+            label: 'Grazie per il consiglio.',
+            nextNodeId: 'congedo',
+          },
+        ],
+      },
+      congedo: {
+        id: 'congedo',
+        lines: [
+          {
+            speaker: 'character',
+            text: 'Che la penna non tremi e la memoria custodisca ogni rotta tracciata.',
+          },
+        ],
+        endsDialogue: true,
+      },
+    },
+  },
+
+  timo_preludio: {
+    characterId: 'timo_preludio',
+    name: 'Timo',
+    role: 'Creatura Magica Cercatesori',
+    portraitPath: 'assets/sprites/timo_ritratto.png',
+    placeholderColor: '#7c3aed',
+    voiceProfile: CHARACTER_VOICE_PROFILES.timo,
+    initialNodeId: 'saluto',
+    nodes: {
+      saluto: {
+        id: 'saluto',
+        lines: [
+          {
+            speaker: 'character',
+            text: 'Sniff sniff! Profumo di sale, corda vecchia e lanterna accesa! Questo porto della Lanterna è pieno di sentieri segreti da scoprire insieme!',
+          },
+          {
+            speaker: 'player',
+            text: 'Bene, Timo! Restiamo uniti e controlliamo ogni angolo del porto.',
+          },
+        ],
+        choices: [
+          {
+            id: 'c_timo_preludio_gabbiani',
+            label: 'Cosa si trova alla Scogliera dei gabbiani?',
+            nextNodeId: 'gabbiani_info',
+          },
+          {
+            id: 'c_timo_preludio_esci',
+            label: 'Andiamo a esplorare!',
+            nextNodeId: 'congedo',
+          },
+        ],
+      },
+      gabbiani_info: {
+        id: 'gabbiani_info',
+        lines: [
+          {
+            speaker: 'character',
+            text: 'Dalla Galleria e scogliera parte una stradina che si affaccia sui nidi dei gabbiani. Non è obbligatoria, però lassù c’è un bellissimo frammento per il Diario!',
+            isKeyLine: true,
+            unlocksFlag: 'preludio_timo_scogliera_nota',
+            clueSummary: 'Timo segnala la Scogliera dei gabbiani come approfondimento facoltativo con un frammento extra per il Diario.',
+          },
+        ],
+        choices: [
+          {
+            id: 'c_timo_preludio_esci_2',
+            label: 'Ci andremo sicuramente!',
+            nextNodeId: 'congedo',
+          },
+          {
+            id: 'c_timo_preludio_saluto_back',
+            label: 'Torniamo a parlare sul molo',
+            nextNodeId: 'saluto',
+          },
+        ],
+      },
+      congedo: {
+        id: 'congedo',
+        lines: [
+          {
+            speaker: 'character',
+            text: 'Seguimi quando vuoi! Se qualcosa scintilla tra le rocce, lo fiuto per primo!',
+          },
+        ],
+        endsDialogue: true,
+      },
+    },
+  },
 };
 
 const CHARACTER_HINT_PLACE_MAP: Record<
@@ -1874,52 +2302,52 @@ const CHARACTER_HINT_PLACE_MAP: Record<
   eldrin: {
     placeId: 'sanctuarium_numerorum',
     returnNodeId: 'storia_torre',
-    entryChoiceLabel: 'Chiedi consigli sulle prove della meridiana',
+    entryChoiceLabel: 'Che consiglio ci dai sulle prove della meridiana?',
   },
   viandante_grigio: {
     placeId: 'bosco_pietre_incise',
     returnNodeId: 'saluto',
-    entryChoiceLabel: 'Chiedi consigli sulle prove del bosco',
+    entryChoiceLabel: 'Che consiglio ci dai sulle prove del bosco?',
   },
   aurel: {
     placeId: 'bosco_pietre_incise',
     returnNodeId: 'saluto',
-    entryChoiceLabel: 'Chiedi consigli sulle prove del bosco',
+    entryChoiceLabel: 'Che consiglio ci dai sulle prove del bosco?',
   },
   ismara: {
     placeId: 'ponte_multipli',
     returnNodeId: 'saluto',
-    entryChoiceLabel: 'Chiedi consigli sulle prove del ponte',
+    entryChoiceLabel: 'Che consiglio ci dai sulle prove del ponte?',
   },
   ilde: {
     placeId: 'agora_rapporti',
     returnNodeId: 'saluto',
-    entryChoiceLabel: 'Chiedi consigli sulle prove della piazza',
+    entryChoiceLabel: 'Che consiglio ci dai sulle prove della piazza?',
   },
   pelagio: {
     placeId: 'molo_bilance',
     returnNodeId: 'saluto',
-    entryChoiceLabel: 'Chiedi consigli sulle prove del molo',
+    entryChoiceLabel: 'Che consiglio ci dai sulle prove del molo?',
   },
   archita: {
     placeId: 'terrazza_pitagora',
     returnNodeId: 'saluto',
-    entryChoiceLabel: 'Chiedi consigli sulle prove della terrazza',
+    entryChoiceLabel: 'Che consiglio ci dai sulle prove della terrazza?',
   },
   timo: {
     placeId: 'osservatorio_trama',
     returnNodeId: 'saluto',
-    entryChoiceLabel: 'Chiedi consigli sulle prove stellari',
+    entryChoiceLabel: 'Che consiglio ci dai sulle prove stellari?',
   },
   aurelia: {
     placeId: 'scogliera_segnali',
     returnNodeId: 'saluto',
-    entryChoiceLabel: 'Chiedi consigli sulle prove della scogliera',
+    entryChoiceLabel: 'Che consiglio ci dai sulle prove della scogliera?',
   },
   ipparco: {
     placeId: 'faro_coordinate',
     returnNodeId: 'saluto',
-    entryChoiceLabel: 'Chiedi consigli sulle prove del faro',
+    entryChoiceLabel: 'Che consiglio ci dai sulle prove del faro?',
   },
 };
 
@@ -1987,7 +2415,7 @@ function attachDifficultyHintBranch(
     choices: [
       {
         id: `c_altri_consigli_${lvl}_${dlg.characterId}`,
-        label: 'Chiedi consiglio per un altro livello',
+        label: 'Puoi darmi un consiglio per un altro livello?',
         nextNodeId: 'consigli_prove',
       },
       {
@@ -2029,7 +2457,7 @@ if (CHARACTER_DIALOGUES.callisto_chora) {
       3: 'Nei livelli avanzati e del Guardiano annota i vincoli su ogni riga e verifica prima di confermare.',
     },
     'santuari_mappa',
-    'Chiedi consigli sui santuari della Chora'
+    'Che consiglio ci dai sui santuari della Chora?'
   );
 }
 
@@ -2042,10 +2470,48 @@ if (CHARACTER_DIALOGUES.pelagio_chora) {
       3: 'Per completare tutti gli ottanta passaggi di un santuario affronta con calma gli ultimi livelli del Guardiano.',
     },
     'saluto',
-    'Chiedi consigli per i giochi dell’isola'
+    'Che consiglio ci dai per i giochi dell’isola?'
   );
 }
 
 export function getCharacterDialogue(characterId: string): CharacterDialogueData | undefined {
   return CHARACTER_DIALOGUES[characterId];
+}
+
+const DIALOGUE_REMINDER_LINES: Record<string, string> = {
+  eldrin: 'Ti ho già detto tutto ciò che serve sulla meridiana: metti alla prova i numeri con calma.',
+  viandante_grigio: 'Le pietre custodiscono già le mie parole. Segui la traccia che ti ho lasciato.',
+  aurel: 'Il cammino ormai è chiaro: il Primo Legame attende la vostra scelta.',
+  ismara: 'Ricorda la regola dei multipli che ti ho indicato per attraversare il ponte.',
+  ilde: 'Hai già tutto il necessario per i rapporti della piazza: buona esplorazione!',
+  pelagio: 'I pesi e le bilance del molo non mentono mai. Buon lavoro!',
+  archita: 'Rileggi il triangolo sulla terrazza: la misura esatta è a portata di mano.',
+  timo: 'Il cielo notturno ha già segnato la rotta: segui la costellazione indicata.',
+  aurelia: 'I segnali della scogliera sono chiari: osserva bene il ritmo delle luci.',
+  ipparco: 'La lente del faro attende soltanto le coordinate giuste.',
+  pelagio_sanctuarium: 'La barca è pronta sul pontile: torna quando vuoi salpare verso la Chora.',
+  callisto_chora: 'I santuari della Chora ti attendono lungo il sentiero. Buon cammino!',
+  nereo_chora: 'Segui le correnti della costa: ogni santuario dell’isola custodisce la propria prova.',
+  pelagio_chora: 'Quando vorrai rientrare al porto di Numeralia, la mia barca ti aspetta.',
+  tessa: 'Il mare non sbaglia, ma i conti sì. Controlla bene la lastra sul molo!',
+  ermete: 'Le misure del faro non perdonano fretta: osserva con cura la vela e la pietra delle maree.',
+  donna_laodice: 'Ho già annotato tutto sul registro del porto. Buona traversata!',
+  timo_preludio: 'Le impronte vicino alla galleria indicano ancora la strada verso la scogliera.',
+};
+
+export function getDialogueReminderLine(
+  characterId: string,
+  storyFlags?: Record<string, boolean>
+): string {
+  if (
+    (characterId === 'donna_laodice' || characterId === 'ermete') &&
+    storyFlags?.['lumenia_finale_sbloccato'] &&
+    !storyFlags?.['preludio_completato']
+  ) {
+    return 'I quattro luoghi del nucleo sono completati: il finale di Lumenia è pronto ad aprirsi!';
+  }
+  return (
+    DIALOGUE_REMINDER_LINES[characterId] ??
+    'Abbiamo già parlato: ricorda ciò che è stato annotato nel Diario.'
+  );
 }

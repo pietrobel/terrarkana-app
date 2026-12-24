@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
+  BookOpen,
   CheckCircle2,
   ClipboardCheck,
   RotateCcw,
@@ -12,9 +13,11 @@ import {
   VerificationStatus,
   buildVerificationEntries,
 } from '../data/verificationCatalog.ts';
+import { WalkthroughView } from './WalkthroughView.tsx';
 
 interface TeacherVerificationModalProps {
   saveData: TerrarkanaSaveData;
+  initialTab?: 'verifica' | 'walkthrough';
   onCompleteEntry: (entryId: string) => void;
   onResetEntry: (entryId: string) => void;
   onClose: () => void;
@@ -22,10 +25,12 @@ interface TeacherVerificationModalProps {
 
 export const TeacherVerificationModal: React.FC<TeacherVerificationModalProps> = ({
   saveData,
+  initialTab = 'verifica',
   onCompleteEntry,
   onResetEntry,
   onClose,
 }) => {
+  const [activeTab, setActiveTab] = useState<'verifica' | 'walkthrough'>(initialTab);
   const [search, setSearch] = useState<string>('');
   const [categoryFilter, setCategoryFilter] = useState<'all' | VerificationCategory>('all');
   const [statusFilter, setStatusFilter] = useState<'all' | VerificationStatus>('all');
@@ -75,23 +80,58 @@ export const TeacherVerificationModal: React.FC<TeacherVerificationModalProps> =
                 Modalità Verifica — Terrarkana
               </h2>
               <p className="text-[1.35cqh] text-slate-400">
-                Pannello docente nascosto (scorciatoia: Alt + Shift + V). Le risposte sono visibili solo qui.
+                Pannello docente (apribile da Impostazioni → Area Docente). Le risposte sono visibili solo qui.
               </p>
             </div>
           </div>
 
-          <button
-            type="button"
-            data-testid="close-verification-btn"
-            onClick={onClose}
-            aria-label="Chiudi modalità verifica"
-            className="min-h-[4.0cqh] px-[0.9cqw] rounded-[0.75cqh] bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-100 font-semibold text-[1.45cqh] flex items-center gap-[0.35cqw] cursor-pointer"
-          >
-            <X className="w-[1.8cqh] h-[1.8cqh]" aria-hidden="true" />
-            <span>Chiudi</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-[0.6cqw]">
+            <div className="flex items-center gap-[0.35cqw] p-[0.25cqh] rounded-[0.75cqh] bg-slate-900 border border-slate-700">
+              <button
+                type="button"
+                data-testid="verification-tab-giochi"
+                onClick={() => setActiveTab('verifica')}
+                className={`min-h-[3.6cqh] px-[0.8cqw] rounded-[0.55cqh] font-semibold text-[1.38cqh] flex items-center gap-[0.35cqw] cursor-pointer ${
+                  activeTab === 'verifica'
+                    ? 'bg-amber-400 text-slate-950 font-bold'
+                    : 'text-slate-300 hover:text-white hover:bg-slate-800'
+                }`}
+              >
+                <ClipboardCheck className="w-[1.6cqh] h-[1.6cqh]" aria-hidden="true" />
+                <span>Verifica Giochi</span>
+              </button>
+              <button
+                type="button"
+                data-testid="verification-tab-walkthrough"
+                onClick={() => setActiveTab('walkthrough')}
+                className={`min-h-[3.6cqh] px-[0.8cqw] rounded-[0.55cqh] font-semibold text-[1.38cqh] flex items-center gap-[0.35cqw] cursor-pointer ${
+                  activeTab === 'walkthrough'
+                    ? 'bg-amber-400 text-slate-950 font-bold'
+                    : 'text-slate-300 hover:text-white hover:bg-slate-800'
+                }`}
+              >
+                <BookOpen className="w-[1.6cqh] h-[1.6cqh]" aria-hidden="true" />
+                <span>Walkthrough (PDF)</span>
+              </button>
+            </div>
+
+            <button
+              type="button"
+              data-testid="close-verification-btn"
+              onClick={onClose}
+              aria-label="Chiudi modalità verifica"
+              className="min-h-[4.0cqh] px-[0.9cqw] rounded-[0.75cqh] bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-100 font-semibold text-[1.45cqh] flex items-center gap-[0.35cqw] cursor-pointer"
+            >
+              <X className="w-[1.8cqh] h-[1.8cqh]" aria-hidden="true" />
+              <span>Chiudi</span>
+            </button>
+          </div>
         </header>
 
+        {activeTab === 'walkthrough' ? (
+          <WalkthroughView />
+        ) : (
+          <>
         {/* Riepilogo e filtri */}
         <section className="px-[1.5cqw] py-[0.85cqh] bg-slate-900/95 border-b border-slate-800 space-y-[0.7cqh]">
           <div className="flex flex-wrap items-center justify-between gap-[0.7cqw] text-[1.4cqh]">
@@ -146,7 +186,7 @@ export const TeacherVerificationModal: React.FC<TeacherVerificationModalProps> =
               className="min-h-[3.9cqh] px-[0.75cqw] rounded-[0.65cqh] bg-slate-950 border border-slate-700 text-[1.42cqh] text-slate-100"
             >
               <option value="all">Tutte le categorie</option>
-              <option value="preludio">Preludio</option>
+              <option value="preludio">Lumenia</option>
               <option value="enigma">Enigmi di storia</option>
               <option value="esercizio">Esercizi dei luoghi</option>
               <option value="chora">Santuari Chora</option>
@@ -260,6 +300,8 @@ export const TeacherVerificationModal: React.FC<TeacherVerificationModalProps> =
             </tbody>
           </table>
         </div>
+          </>
+        )}
       </div>
     </div>
   );

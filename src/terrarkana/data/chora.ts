@@ -1,3 +1,4 @@
+import { getItemDef } from './items.ts';
 import {
   CharacterDifficultyHint,
   ChoraGameId,
@@ -25,6 +26,7 @@ export interface ChoraGameMeta {
   surfaceLabel: string;
   consoleType: ObjectConsoleType;
   accentHex: string;
+  rewardItemId: string;
   starterHint: string;
   hintsByDifficulty: Record<1 | 2 | 3, CharacterDifficultyHint>;
   isStarterSanctuary?: boolean;
@@ -54,6 +56,7 @@ export const CHORA_GAMES: Record<ChoraGameId, ChoraGameMeta> = {
     surfaceLabel: 'Stele delle Sequenze',
     consoleType: 'stele_digits',
     accentHex: '#10b981',
+    rewardItemId: 'frammento_chora_sequenze',
     starterHint:
       'Nel primo santuario della Chora il passo tra una pietra e la successiva è costante: confronta i primi due numeri per trovare l’aumento.',
     hintsByDifficulty: {
@@ -85,6 +88,7 @@ export const CHORA_GAMES: Record<ChoraGameId, ChoraGameMeta> = {
     surfaceLabel: 'Tavola delle Matrici',
     consoleType: 'chalkboard_tiles',
     accentHex: '#059669',
+    rewardItemId: 'frammento_chora_matrici',
     starterHint:
       'Osserva come cambiano forma, colore e numero lungo ogni riga e ogni colonna.',
     hintsByDifficulty: {
@@ -115,6 +119,7 @@ export const CHORA_GAMES: Record<ChoraGameId, ChoraGameMeta> = {
     surfaceLabel: 'Lavagna dei Simboli',
     consoleType: 'chalkboard_tiles',
     accentHex: '#f59e0b',
+    rewardItemId: 'frammento_chora_equazioni',
     starterHint:
       'Parti sempre dalla riga più semplice dove compare un solo simbolo ripetuto.',
     hintsByDifficulty: {
@@ -145,6 +150,7 @@ export const CHORA_GAMES: Record<ChoraGameId, ChoraGameMeta> = {
     surfaceLabel: 'Banco della Stadera',
     consoleType: 'analog_dial',
     accentHex: '#0ea5e9',
+    rewardItemId: 'frammento_chora_bilancia',
     starterHint:
       'Osserva il peso del piatto noto e confronta ciò che manca sull’altro braccio.',
     hintsByDifficulty: {
@@ -175,6 +181,7 @@ export const CHORA_GAMES: Record<ChoraGameId, ChoraGameMeta> = {
     surfaceLabel: 'Lastra del Quadrato Magico',
     consoleType: 'chalkboard_tiles',
     accentHex: '#3b82f6',
+    rewardItemId: 'frammento_chora_quadrati',
     starterHint:
       'Cerca una riga o una diagonale quasi completa per ricavare subito la somma totale.',
     hintsByDifficulty: {
@@ -205,6 +212,7 @@ export const CHORA_GAMES: Record<ChoraGameId, ChoraGameMeta> = {
     surfaceLabel: 'Tavolo dei Segmenti',
     consoleType: 'chalkboard_tiles',
     accentHex: '#ea580c',
+    rewardItemId: 'frammento_chora_fiammiferi',
     starterHint:
       'Verifica il numero esatto di mosse concesse e cerca i lati condivisi tra figure vicine.',
     hintsByDifficulty: {
@@ -235,6 +243,7 @@ export const CHORA_GAMES: Record<ChoraGameId, ChoraGameMeta> = {
     surfaceLabel: 'Serratura dei Codici',
     consoleType: 'combination_lock',
     accentHex: '#8b5cf6',
+    rewardItemId: 'frammento_chora_codice',
     starterHint:
       'Elimina prima le posizioni impossibili usando gli indizi con zero simboli al posto giusto.',
     hintsByDifficulty: {
@@ -265,6 +274,7 @@ export const CHORA_GAMES: Record<ChoraGameId, ChoraGameMeta> = {
     surfaceLabel: 'Griglia Sacra',
     consoleType: 'chalkboard_tiles',
     accentHex: '#14b8a6',
+    rewardItemId: 'frammento_chora_sudoku',
     starterHint:
       'Parti dalle righe o dai quadranti in cui manca una sola cifra.',
     hintsByDifficulty: {
@@ -295,6 +305,7 @@ export const CHORA_GAMES: Record<ChoraGameId, ChoraGameMeta> = {
     surfaceLabel: 'Telaio del Mosaico',
     consoleType: 'chalkboard_tiles',
     accentHex: '#ec4899',
+    rewardItemId: 'frammento_chora_pixelarium',
     starterHint:
       'Riempi prima le righe e le colonne con i blocchi più grandi che lasciano meno spazio libero.',
     hintsByDifficulty: {
@@ -325,6 +336,7 @@ export const CHORA_GAMES: Record<ChoraGameId, ChoraGameMeta> = {
     surfaceLabel: 'Tavolo delle Figure',
     consoleType: 'chalkboard_tiles',
     accentHex: '#f43f5e',
+    rewardItemId: 'frammento_chora_tangram',
     starterHint:
       'Posiziona per primi i due triangoli grandi per definire gli angoli principali della sagoma.',
     hintsByDifficulty: {
@@ -355,6 +367,7 @@ export const CHORA_GAMES: Record<ChoraGameId, ChoraGameMeta> = {
     surfaceLabel: 'Pergamena delle Cinque Dimore',
     consoleType: 'parchment_keypad',
     accentHex: '#d97706',
+    rewardItemId: 'frammento_chora_cinque_case',
     starterHint:
       'Fissa sulla tabella prima le certezze assolute su posizioni e vicinanze.',
     hintsByDifficulty: {
@@ -385,6 +398,7 @@ export const CHORA_GAMES: Record<ChoraGameId, ChoraGameMeta> = {
     surfaceLabel: 'Porta del Labirinto Logico',
     consoleType: 'combination_lock',
     accentHex: '#6366f1',
+    rewardItemId: 'frammento_chora_labirinto',
     starterHint:
       'Controlla le regole dei varchi colorati prima di avanzare nei corridoi principali.',
     hintsByDifficulty: {
@@ -512,17 +526,29 @@ export function isChoraSanctuaryCompleted(
   return summary.completedStages > 0;
 }
 
+export function isChoraGameFullyCompleted(
+  gameId: ChoraGameId,
+  entry: ChoraGameProgressEntry | undefined
+): boolean {
+  const summary = getChoraGameProgressSummary(gameId, entry, false);
+  return summary.status === 'completato';
+}
+
 export function getChoraCompletionFeedback(gameId: ChoraGameId): {
   characterId: string;
   characterName: string;
   portraitPath: string;
   worldChangeSummary: string;
   quote: string;
+  rewardItemId: string;
+  rewardItemName: string;
   nextMeta: ChoraGameMeta | null;
 } {
   const meta = CHORA_GAMES[gameId];
   const nextId = getNextChoraGameId(gameId);
   const nextMeta = nextId ? CHORA_GAMES[nextId] : null;
+  const rewardDef = getItemDef(meta.rewardItemId);
+  const rewardItemName = rewardDef?.name ?? meta.rewardItemId;
   const speaker = meta.hintsByDifficulty[1];
   const portraitMap: Record<string, string> = {
     callisto_chora: 'assets/sprites/callisto_ritratto.png',
@@ -534,11 +560,13 @@ export function getChoraCompletionFeedback(gameId: ChoraGameId): {
     characterName: speaker.characterName,
     portraitPath: portraitMap[speaker.characterId] ?? 'assets/sprites/pelagio_ritratto.png',
     worldChangeSummary: nextMeta
-      ? `Il ${meta.title} si è illuminato e ha aperto il sentiero verso il ${nextMeta.title}!`
-      : `Il ${meta.title} si è illuminato: tutti i dodici santuari della Chora risplendono sull’isola!`,
+      ? `Il ${meta.title} si è illuminato! Hai ricevuto ${rewardItemName} e aperto il sentiero verso il ${nextMeta.title}!`
+      : `Il ${meta.title} si è illuminato! Hai ricevuto ${rewardItemName}: tutti i dodici santuari della Chora risplendono sull’isola!`,
     quote: nextMeta
-      ? `«I bracieri del tempio brillano! Hai aperto il passaggio verso il ${nextMeta.title}.»`
-      : '«Hai compiuto anche l’ultima prova della Chora ton Ainigmaton! Ogni santuario dell’isola è ora aperto alla luce!»',
+      ? `«I bracieri del tempio brillano! Porta con te ${rewardItemName}: hai aperto il passaggio verso il ${nextMeta.title}.»`
+      : `«Hai compiuto anche l’ultima prova della Chora ton Ainigmaton e ricevuto ${rewardItemName}! Ogni santuario dell’isola è ora aperto alla luce!»`,
+    rewardItemId: meta.rewardItemId,
+    rewardItemName,
     nextMeta,
   };
 }

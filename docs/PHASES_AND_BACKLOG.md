@@ -1,4 +1,4 @@
-# Registro delle Fasi, Stato Attuale e Backlog — ENIGMONDO
+# Registro delle Fasi, Stato Attuale e Backlog — TERRARKANA
 
 Questo documento separa la cronologia evolutiva del progetto e il backlog operativo dalla specifica tecnica di architettura (`docs/ARCHITECTURE.md`).
 
@@ -22,7 +22,7 @@ Questo documento separa la cronologia evolutiva del progetto e il backlog operat
 
 | # | Decisione Approvata | Esito e Implementazione |
 |---|---|---|
-| **1** | **Nomenclatura unica**: prodotto `ENIGMONDO – Il Regno di Sommaterra`, regioni `Ars Mathematica (Regnum Summaterrae)` e `Ludus Aenigmatum (Chora ton Ainigmaton)`. | **Completata** su `index.html`, `public/manifest.webmanifest`, intestazioni, modali, dashboard docente, generatori e commenti. Mantenuto `Polis ton Ainigmaton` come capitale interna della regione logica. |
+| **1** | **Nomenclatura unica**: prodotto `TERRARKANA – Il Regno di Sommaterra`, regioni `Ars Mathematica (Regnum Summaterrae)` e `Ludus Aenigmatum (Chora ton Ainigmaton)`. | **Completata** su `index.html`, `public/manifest.webmanifest`, intestazioni, modali, dashboard docente, generatori e commenti. Mantenuto `Polis ton Ainigmaton` come capitale interna della regione logica. |
 | **2** | **Ruolo di Fibonacci**: correggere `"Calcistore"` in `"Calcolatore"`. | **Completata** in `src/config/characters.config.ts` e `src/components/PartyHUD.tsx`. |
 | **3** | **PRNG unico (Mulberry32)** in tutto il progetto. | **Completata**: nessun utilizzo di `Math.random()` in `src/`. Aggiunti `nextInt` e `nextBoolean` su `PRNG` per copertura uniforme dei 12 giochi. |
 | **4** | **Sicurezza e Privacy**: disclaimer offuscamento client-side e Codici Allievo nei salvataggi. | **Completata** in `TeacherDashboard.tsx`, `passwords.config.ts`, `saveKeys.config.ts` e `persistence.ts`. |

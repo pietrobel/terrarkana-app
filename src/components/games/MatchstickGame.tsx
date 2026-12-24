@@ -1018,7 +1018,7 @@ export const MatchstickGame: React.FC<MatchstickGameProps> = ({
       </div>
 
       {/* Interactive Unified Drag-and-Drop Matchstick Board */}
-      <div className="p-2.5 sm:p-4 bg-slate-950 rounded-2xl border border-amber-500/30 flex items-center justify-center overflow-hidden">
+      <div className="p-2.5 sm:p-4 bg-slate-950 rounded-2xl border border-amber-500/30 flex items-center justify-center overflow-x-auto overflow-y-visible">
         <svg
           ref={svgBoardRef}
           data-testid="matchstick-board"

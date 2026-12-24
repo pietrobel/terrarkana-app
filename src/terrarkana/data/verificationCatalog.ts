@@ -68,7 +68,7 @@ export function buildVerificationEntries(save: TerrarkanaSaveData): Verification
     entries.push({
       id: `preludio:${stage.id}`,
       category: 'preludio',
-      categoryLabel: 'Preludio',
+      categoryLabel: 'Lumenia',
       areaLabel: `Porto e Scogliera · ${stage.locationLabel}`,
       title: stage.title,
       status: 'funzionante',

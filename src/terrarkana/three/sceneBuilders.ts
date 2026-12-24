@@ -9,6 +9,12 @@ import {
   Vec3Tuple,
 } from '../types.ts';
 import {
+  ADULT_CHARACTER_BASE_HEIGHT,
+  fitSpriteCardToTargetHeight,
+  getCharacterWorldHeight,
+  measureSpriteVisibleMetrics,
+} from '../data/characterHeights.ts';
+import {
   AtmosphereThemeConfig,
   buildEnvironmentVegetation,
   buildOrganicTree,
@@ -26,6 +32,8 @@ import {
 } from './atmosphereAndFoliage.ts';
 import { getPlaceVisualSpec } from '../data/placeVisualSpecs.ts';
 import { getPreloadedSpriteImage, preloadSpriteImage } from '../spriteRegistry.ts';
+import { hasCharacter3DModel, loadNormalizedCharacterModel } from '../modelRegistry.ts';
+import { resolveExpectedModelFilename } from '../data/panorama360.ts';
 import { buildPlaceIdentityArchitecture } from './placeLandmarks.ts';
 
 export interface InteractionMetadata {
@@ -237,6 +245,7 @@ export function buildEnvironmentShell(
     viewpointId?: string;
     maxAnisotropy?: number;
     isCompleted?: boolean;
+    exits?: SceneExitData[];
   }
 ): {
   group: THREE.Group;
@@ -275,12 +284,42 @@ export function buildEnvironmentShell(
   const extraDetailMeshes: THREE.Object3D[] = [];
 
   if (spec) {
+    // Mantiene il punto di riferimento fuori dalla camera centrale e libero dalle uscite sull'anello
+    const ldDist = Math.hypot(spec.landmarkPosition[0], spec.landmarkPosition[2]);
+    const ang = ldDist > 0.05 ? Math.atan2(spec.landmarkPosition[0], spec.landmarkPosition[2]) : Math.PI;
+    const exits = options?.exits ?? [];
+    let targetDist = Math.max(ldDist, 9.0);
+    if (exits.length > 0) {
+      for (let attempt = 0; attempt < 12; attempt++) {
+        const cx = Math.sin(ang) * targetDist;
+        const cz = Math.cos(ang) * targetDist;
+        const minExitDist = Math.min(
+          ...exits.map((ex) => Math.hypot(ex.position[0] - cx, ex.position[2] - cz))
+        );
+        if (minExitDist >= 4.2) break;
+        targetDist += 0.7;
+      }
+    }
+    const effectiveSpec =
+      Math.abs(targetDist - ldDist) > 0.05
+        ? (() => {
+            const nx = Math.sin(ang) * targetDist;
+            const nz = Math.cos(ang) * targetDist;
+            return {
+              ...spec,
+              landmarkPosition: [nx, spec.landmarkPosition[1], nz] as Vec3Tuple,
+              landmarkAnchor: [nx, spec.landmarkAnchor[1], nz] as Vec3Tuple,
+            };
+          })()
+        : spec;
     // Costruisce architettura, pavimentazione e punto di riferimento unici dalla scheda del luogo
+    const exitAngles = exits.map((ex) => Math.atan2(ex.position[2], ex.position[0]));
     const identityArch = buildPlaceIdentityArchitecture(
-      spec,
+      effectiveSpec,
       options?.maxAnisotropy ?? 4,
       Boolean(options?.isCompleted),
-      options?.viewpointId
+      options?.viewpointId,
+      exitAngles
     );
     group.add(identityArch.group);
     extraDetailMeshes.push(...identityArch.extraDetailMeshes);
@@ -1004,11 +1043,12 @@ export function buildInteractiveObject(
   const root = new THREE.Group();
   root.position.set(obj.position[0], obj.position[1], obj.position[2]);
   root.rotation.y = obj.rotationY ?? 0;
-  if (obj.scale) root.scale.setScalar(obj.scale);
+  if (obj.scale && obj.kind !== 'sprite_character') root.scale.setScalar(obj.scale);
 
   const hitMeshes: THREE.Mesh[] = [];
   const emissiveMaterials: THREE.MeshStandardMaterial[] = [];
   let billboardTarget: THREE.Object3D | undefined;
+  let computedCharHeight = ADULT_CHARACTER_BASE_HEIGHT;
 
   if (obj.kind === 'sprite_character') {
     const colorHex = obj.placeholderColor || '#0284c7';
@@ -1018,8 +1058,14 @@ export function buildInteractiveObject(
         (availableSprites.has(filename) || availableSprites.has(obj.spritePath))
     );
 
-    const CHAR_HEIGHT = 2.28;
-    const DEFAULT_WIDTH = 1.52;
+    const CHAR_HEIGHT = getCharacterWorldHeight(
+      obj.characterId || obj.spritePath || obj.name,
+      ADULT_CHARACTER_BASE_HEIGHT
+    );
+    computedCharHeight = CHAR_HEIGHT;
+    const heightRatio = CHAR_HEIGHT / ADULT_CHARACTER_BASE_HEIGHT;
+    const shadowScale = Math.max(0.45, Math.min(1.25, heightRatio));
+    const DEFAULT_WIDTH = CHAR_HEIGHT * 0.66;
 
     const configureSpriteTexture = (tex: THREE.Texture) => {
       tex.colorSpace = THREE.SRGBColorSpace;
@@ -1043,15 +1089,17 @@ export function buildInteractiveObject(
       }
     }
 
+    const expectedModel = resolveExpectedModelFilename(obj);
+    const hasConfigured3DModel = Boolean(expectedModel && hasCharacter3DModel(expectedModel));
     const awaitingManifest = !manifestReady && Boolean(obj.spritePath);
-    const awaitingSpriteLoad = hasSpriteFile && !initialTex;
+    const awaitingSpriteLoad = !hasConfigured3DModel && hasSpriteFile && !initialTex;
     const showPlaceholderImmediately =
-      !initialTex && !awaitingManifest && !awaitingSpriteLoad;
-    const initialVisualVisible = Boolean(initialTex) || showPlaceholderImmediately;
+      !hasConfigured3DModel && !initialTex && !awaitingManifest && !awaitingSpriteLoad;
+    const initialVisualVisible = hasConfigured3DModel || Boolean(initialTex) || showPlaceholderImmediately;
 
     // Ombra di contatto morbida a terra per ancorare lo sprite al suolo 3D
     const contactShadow = new THREE.Mesh(
-      new THREE.PlaneGeometry(1.75, 1.45),
+      new THREE.PlaneGeometry(1.75 * shadowScale, 1.45 * shadowScale),
       new THREE.MeshBasicMaterial({
         map: createContactShadowTexture(),
         transparent: true,
@@ -1080,7 +1128,7 @@ export function buildInteractiveObject(
     emissiveMaterials.push(hoverRingMat);
 
     const hoverRing = new THREE.Mesh(
-      new THREE.RingGeometry(0.68, 0.8, 28),
+      new THREE.RingGeometry(0.68 * shadowScale, 0.8 * shadowScale, 28),
       hoverRingMat
     );
     hoverRing.rotation.x = -Math.PI / 2;
@@ -1091,7 +1139,7 @@ export function buildInteractiveObject(
 
     // Pedana segnaposto visibile solo se il personaggio non ha un file PNG reale
     const baseDisc = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.75, 0.82, 0.08, 20),
+      new THREE.CylinderGeometry(0.75 * shadowScale, 0.82 * shadowScale, 0.08, 20),
       new THREE.MeshStandardMaterial({
         color: 0x334155,
         roughness: 0.8,
@@ -1143,12 +1191,14 @@ export function buildInteractiveObject(
       return DEFAULT_WIDTH;
     };
 
-    const initialWidth = getWidthForTexture(initialTex);
     const card = new THREE.Mesh(
-      new THREE.PlaneGeometry(initialWidth, CHAR_HEIGHT),
+      new THREE.PlaneGeometry(DEFAULT_WIDTH, CHAR_HEIGHT),
       spriteMat
     );
     card.position.y = CHAR_HEIGHT / 2;
+    if (initialTex?.image) {
+      fitSpriteCardToTargetHeight(card, initialTex.image, CHAR_HEIGHT);
+    }
     card.castShadow = true;
     card.receiveShadow = false;
     card.visible = initialVisualVisible;
@@ -1161,9 +1211,11 @@ export function buildInteractiveObject(
     }
     billboardGroup.add(card);
 
-    // Proxy di collisione ampio per click e tocco anche sulle parti trasparenti della sagoma
+    // Proxy di collisione proporzionato (minimo comodo per clic/tocco sui personaggi piccoli come Timo)
+    const proxyWidth = Math.max(0.95, 1.45 * heightRatio);
+    const proxyHeight = Math.max(1.05, CHAR_HEIGHT + 0.15);
     const hitProxy = new THREE.Mesh(
-      new THREE.BoxGeometry(1.45, CHAR_HEIGHT + 0.15, 0.75),
+      new THREE.BoxGeometry(proxyWidth, proxyHeight, 0.75),
       new THREE.MeshBasicMaterial({
         transparent: true,
         opacity: 0,
@@ -1171,25 +1223,25 @@ export function buildInteractiveObject(
         colorWrite: false,
       })
     );
-    hitProxy.position.y = (CHAR_HEIGHT + 0.15) / 2;
+    hitProxy.position.y = proxyHeight / 2;
     hitProxy.castShadow = false;
     hitProxy.receiveShadow = false;
     hitProxy.userData.noShadowCast = true;
-    billboardGroup.add(hitProxy);
+    root.add(hitProxy);
 
     hitMeshes.push(card, hitProxy, hoverRing, baseDisc);
 
     if (awaitingSpriteLoad && obj.spritePath) {
       const applyLoadedTexture = (loadedTex: THREE.Texture) => {
-        if (!root.parent) return;
+        if (!root.parent || root.userData.uses3DModel) return;
         if (placeholderTex) placeholderTex.dispose();
         spriteMat.map = loadedTex;
         spriteMat.needsUpdate = true;
 
-        const fittedWidth = getWidthForTexture(loadedTex);
-        card.geometry.dispose();
-        card.geometry = new THREE.PlaneGeometry(fittedWidth, CHAR_HEIGHT);
-        card.position.y = CHAR_HEIGHT / 2;
+        const metrics = measureSpriteVisibleMetrics(loadedTex.image);
+        if (metrics.width > 0 && metrics.height > 0) {
+          fitSpriteCardToTargetHeight(card, loadedTex.image, CHAR_HEIGHT);
+        }
 
         if (card.customDepthMaterial) {
           card.customDepthMaterial.dispose();
@@ -1247,6 +1299,41 @@ export function buildInteractiveObject(
           applyFallbackPlaceholder
         );
       }
+    }
+
+    // Se esiste il modello 3D in assets/models/<nome>.glb lo carica e normalizza l'altezza dalla stessa tabella dello sprite
+    if (expectedModel && hasConfigured3DModel) {
+      billboardGroup.visible = false;
+      baseDisc.visible = false;
+      void loadNormalizedCharacterModel(expectedModel, CHAR_HEIGHT).then((modelGroup) => {
+        if (!root.parent) return;
+        if (!modelGroup) {
+          // Ripiego automatico allo sprite se il caricamento del modello fallisce
+          billboardGroup.visible = true;
+          card.visible = Boolean(initialTex);
+          baseDisc.visible = !initialTex;
+          contactShadow.visible = true;
+          hoverRing.visible = true;
+          onLoadedTexture?.();
+          return;
+        }
+        // Monta il modello 3D rivolto verso il centro (root.rotation.y)
+        billboardGroup.visible = false;
+        baseDisc.visible = false;
+        contactShadow.visible = true;
+        hoverRing.visible = true;
+        modelGroup.traverse((child) => {
+          const mesh = child as THREE.Mesh;
+          if (mesh.isMesh) {
+            mesh.userData.interaction = root.userData.interaction;
+            hitMeshes.push(mesh);
+          }
+        });
+        root.add(modelGroup);
+        root.userData.uses3DModel = true;
+        root.userData.modelPath = `assets/models/${expectedModel}`;
+        onLoadedTexture?.();
+      });
     }
   } else {
     const built = buildCompositeMeshObject(
@@ -1324,6 +1411,7 @@ export function buildInteractiveObject(
     description: obj.description,
   };
 
+  root.userData.interaction = metadata;
   for (const mesh of hitMeshes) {
     mesh.userData.interaction = metadata;
   }
@@ -1343,7 +1431,7 @@ export function buildInteractiveObject(
       obj.position[0],
       obj.position[1] +
         (obj.kind === 'sprite_character'
-          ? 2.45
+          ? computedCharHeight + 0.17
           : obj.meshVariant === 'pickup_item'
           ? 1.55
           : 2.85),
@@ -2071,11 +2159,21 @@ export function buildInteractiveExit(
       root.add(rope);
     }
   } else {
-    // path: sentiero in terra e lastre di pietra che parte dal bordo e si perde verso l'orizzonte
-    const trailBed = new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.05, 8.8), dirtMat);
-    trailBed.position.set(0, 0.025, -2.9);
-    trailBed.receiveShadow = true;
-    root.add(trailBed);
+    // path: sentiero in terra e lastre di pietra che sfuma senza stacchi nel prolungamento verso l'orizzonte
+    const smoothDirtMat = dirtMat.clone();
+    smoothDirtMat.polygonOffset = true;
+    smoothDirtMat.polygonOffsetFactor = -1;
+    smoothDirtMat.polygonOffsetUnits = -1;
+    const trailEntry = new THREE.Mesh(new THREE.BoxGeometry(1.92, 0.032, 4.6), smoothDirtMat);
+    trailEntry.position.set(0, 0.015, -0.5);
+    trailEntry.receiveShadow = true;
+    const trailMid = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.028, 4.4), smoothDirtMat);
+    trailMid.position.set(0, 0.014, -4.5);
+    trailMid.receiveShadow = true;
+    const trailOut = new THREE.Mesh(new THREE.BoxGeometry(1.38, 0.026, 4.2), smoothDirtMat);
+    trailOut.position.set(0, 0.013, -8.3);
+    trailOut.receiveShadow = true;
+    root.add(trailEntry, trailMid, trailOut);
 
     const paverPositions: Array<[number, number, number]> = [
       [0.0, 1.0, 1.05],
@@ -2083,19 +2181,21 @@ export function buildInteractiveExit(
       [0.18, -1.75, 0.92],
       [-0.14, -3.2, 0.85],
       [0.14, -4.65, 0.78],
-      [-0.08, -6.1, 0.68],
+      [-0.08, -6.1, 0.7],
+      [0.1, -7.6, 0.62],
+      [-0.08, -9.2, 0.56],
     ];
     for (const [idx, [sx, sz, sScale]] of paverPositions.entries()) {
       const slab = new THREE.Mesh(
         jitterLowPolyStoneGeometry(
-          new THREE.CylinderGeometry(0.68 * sScale, 0.78 * sScale, 0.09, 7),
+          new THREE.CylinderGeometry(0.68 * sScale, 0.78 * sScale, 0.075, 7),
           19.1 + idx,
           0.055,
           0.009
         ),
         stoneMat
       );
-      slab.position.set(sx, 0.06, sz);
+      slab.position.set(sx, 0.044, sz);
       slab.scale.set(1.2, 1, 0.88);
       slab.rotation.y = (idx % 3 - 1) * 0.18;
       slab.receiveShadow = true;
@@ -2104,20 +2204,22 @@ export function buildInteractiveExit(
 
     // Pietre di margine lungo l'imbocco del sentiero
     const curbPositions: Array<[number, number]> = [
-      [-1.12, 0.7],
-      [1.12, 0.7],
-      [-1.08, -1.4],
-      [1.08, -1.4],
-      [-1.04, -3.5],
-      [1.04, -3.5],
+      [-1.08, 0.7],
+      [1.08, 0.7],
+      [-1.02, -1.4],
+      [1.02, -1.4],
+      [-0.96, -3.5],
+      [0.96, -3.5],
+      [-0.88, -5.6],
+      [0.88, -5.6],
     ];
     for (const [idx, [cx, cz]] of curbPositions.entries()) {
       const curb = new THREE.Mesh(
         jitterLowPolyStoneGeometry(new THREE.DodecahedronGeometry(0.24, 0), 21.1 + idx, 0.035, 0.015),
         trimMat
       );
-      curb.position.set(cx, 0.14, cz);
-      curb.scale.set(1.1, 0.65, 1.2);
+      curb.position.set(cx, 0.13, cz);
+      curb.scale.set(1.1, 0.62, 1.2);
       curb.rotation.set((idx % 2 - 0.5) * 0.08, idx * 0.9, ((idx + 1) % 2 - 0.5) * 0.08);
       curb.castShadow = true;
       curb.receiveShadow = true;
@@ -2149,9 +2251,11 @@ export function buildInteractiveExit(
   root.add(signGroup);
 
   // Volume di collisione ampio per facilitare clic e tocco su scale, sentieri, archi, porte e moli
-  const hitBoxHeight = style === 'arch' || style === 'door' ? 3.8 : 2.9;
+  const hitBoxHeight = style === 'arch' || style === 'door' ? 3.8 : 3.05;
+  const hitBoxWidth = style === 'steps' ? 3.45 : 3.1;
+  const hitBoxDepth = style === 'steps' ? 3.45 : 2.8;
   const hitProxy = new THREE.Mesh(
-    new THREE.BoxGeometry(3.1, hitBoxHeight, 2.8),
+    new THREE.BoxGeometry(hitBoxWidth, hitBoxHeight, hitBoxDepth),
     new THREE.MeshBasicMaterial({
       transparent: true,
       opacity: 0,
@@ -2159,7 +2263,7 @@ export function buildInteractiveExit(
       colorWrite: false,
     })
   );
-  hitProxy.position.set(0, hitBoxHeight / 2, 0);
+  hitProxy.position.set(0, hitBoxHeight / 2, style === 'steps' ? 0.25 : 0);
   hitProxy.castShadow = false;
   hitProxy.receiveShadow = false;
   hitProxy.userData.noShadowCast = true;
@@ -2191,7 +2295,7 @@ export function buildInteractiveExit(
     group: root,
     hitMeshes,
     metadata,
-    worldAnchor: new THREE.Vector3(exit.position[0], exit.position[1] + 0.85, exit.position[2]),
+    worldAnchor: new THREE.Vector3(exit.position[0], exit.position[1] + 1.25, exit.position[2]),
     topWorldAnchor: new THREE.Vector3(
       exit.position[0],
       exit.position[1] + (style === 'arch' || style === 'door' ? 3.65 : 2.45),

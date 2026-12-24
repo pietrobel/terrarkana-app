@@ -236,6 +236,152 @@ export const INVENTORY_ITEMS: Record<string, InventoryItemDef> = {
     iconKind: 'compass',
     accentHex: '#c084fc',
   },
+  // --- Oggetti esclusivi di Lumenia ---
+  bussola_porto_lumenia: {
+    id: 'bussola_porto_lumenia',
+    name: 'Bussola di Tessa',
+    description:
+      'Una bussola marinara d’ottone consegnata da Tessa sul Molo del porto: «Il mare non sbaglia, ma i conti sì.»',
+    iconKind: 'compass',
+    accentHex: '#0d9488',
+  },
+  chiave_ferro_lumenia: {
+    id: 'chiave_ferro_lumenia',
+    name: 'Chiave di ferro antica',
+    description:
+      'Una pesante chiave consegnata da Ermete nel Magazzino del faro: «Non è la chiave a fare il guardiano, ma chi sa cosa apre.»',
+    iconKind: 'key',
+    accentHex: '#b45309',
+  },
+  rete_fortunata_lumenia: {
+    id: 'rete_fortunata_lumenia',
+    name: 'Nodo della Banchina',
+    description:
+      'Un intreccio di spago marino donato da Tessa alla Banchina dei pescatori come ricordo dell’approfondimento completato.',
+    iconKind: 'package',
+    accentHex: '#ea580c',
+  },
+  piuma_gabbiano_lumenia: {
+    id: 'piuma_gabbiano_lumenia',
+    name: 'Piuma Bianca della Scogliera',
+    description:
+      'Una piuma raccolta da Timo sulla Scogliera dei gabbiani come ricordo dell’approfondimento completato.',
+    iconKind: 'lens',
+    accentHex: '#34d399',
+  },
+  bussola_domus_quinque: {
+    id: 'bussola_domus_quinque',
+    name: 'Bussola per Domus Quinque',
+    description:
+      'Una bussola antica affidata alla luce della Lanterna: indica la rotta verso Domus Quinque.',
+    iconKind: 'compass',
+    accentHex: '#f59e0b',
+  },
+  lettera_domus_quinque: {
+    id: 'lettera_domus_quinque',
+    name: 'Lettera per Domus Quinque',
+    description:
+      'Una lettera sigillata da Donna Laodice ed Ermete al termine di Lumenia, indirizzata a Domus Quinque.',
+    iconKind: 'package',
+    accentHex: '#fbbf24',
+  },
+  // --- Reliquie e frammenti dei 12 santuari della Chora ton Ainigmaton ---
+  frammento_chora_sequenze: {
+    id: 'frammento_chora_sequenze',
+    name: 'Frammento delle Sequenze',
+    description:
+      'Una pietra runica verde incisa con la catena numerica del Tempio delle Sequenze nella Chora ton Ainigmaton.',
+    iconKind: 'crystal',
+    accentHex: '#10b981',
+  },
+  frammento_chora_matrici: {
+    id: 'frammento_chora_matrici',
+    name: 'Tessera delle Matrici',
+    description:
+      'Un tassello di pietra incisa conquistato nel Tempio delle Matrici osservando righe e colonne.',
+    iconKind: 'lens',
+    accentHex: '#059669',
+  },
+  frammento_chora_equazioni: {
+    id: 'frammento_chora_equazioni',
+    name: 'Sigillo dell’Equilibrio Simbolico',
+    description:
+      'Un sigillo dorato con i glifi del Tempio dell’Equilibrio Simbolico nella Selva di Pietra.',
+    iconKind: 'weight',
+    accentHex: '#f59e0b',
+  },
+  frammento_chora_bilancia: {
+    id: 'frammento_chora_bilancia',
+    name: 'Contrappeso della Chora',
+    description:
+      'Un peso calibrato in bronzo e smalto azzurro ricevuto al Tempio delle Bilance.',
+    iconKind: 'weight',
+    accentHex: '#0ea5e9',
+  },
+  frammento_chora_quadrati: {
+    id: 'frammento_chora_quadrati',
+    name: 'Lastra del Quadrato Magico',
+    description:
+      'Una piccola tavola azzurra con somma costante conquistata al Tempio dei Quadrati.',
+    iconKind: 'crystal',
+    accentHex: '#3b82f6',
+  },
+  frammento_chora_fiammiferi: {
+    id: 'frammento_chora_fiammiferi',
+    name: 'Stilo dei Segmenti',
+    description:
+      'Una verga di bronzo scolpita ottenuta risolvendo le figure del Tempio dei Segmenti.',
+    iconKind: 'key',
+    accentHex: '#ea580c',
+  },
+  frammento_chora_codice: {
+    id: 'frammento_chora_codice',
+    name: 'Cifrario dei Quarti',
+    description:
+      'Un disco di decrittazione violetto guadagnato alla serratura del Tempio dei Codici.',
+    iconKind: 'key',
+    accentHex: '#8b5cf6',
+  },
+  frammento_chora_sudoku: {
+    id: 'frammento_chora_sudoku',
+    name: 'Talismano dell’Ordine',
+    description:
+      'Un amuleto inciso con la griglia sacra del Tempio dell’Ordine.',
+    iconKind: 'compass',
+    accentHex: '#14b8a6',
+  },
+  frammento_chora_pixelarium: {
+    id: 'frammento_chora_pixelarium',
+    name: 'Tessera del Pixelarium',
+    description:
+      'Un mosaico lucente ricomposto sul telaio del Tempio del Pixelarium.',
+    iconKind: 'lens',
+    accentHex: '#ec4899',
+  },
+  frammento_chora_tangram: {
+    id: 'frammento_chora_tangram',
+    name: 'Sigillo delle Sette Figure',
+    description:
+      'Un emblema composto dai sette tasselli geometrici del Tempio delle Figure.',
+    iconKind: 'compass',
+    accentHex: '#f43f5e',
+  },
+  frammento_chora_cinque_case: {
+    id: 'frammento_chora_cinque_case',
+    name: 'Pergamena delle Cinque Dimore',
+    description:
+      'Un rotolo sigillato che custodisce la soluzione logica del Tempio delle Cinque Dimore.',
+    iconKind: 'package',
+    accentHex: '#d97706',
+  },
+  frammento_chora_labirinto: {
+    id: 'frammento_chora_labirinto',
+    name: 'Chiave del Labirinto Logico',
+    description:
+      'Una chiave d’indaco che apre tutti i varchi del Tempio del Labirinto sulla Falesia dei Venti.',
+    iconKind: 'key',
+    accentHex: '#6366f1',
+  },
 };
 
 export function getItemDef(itemId: string): InventoryItemDef | undefined {

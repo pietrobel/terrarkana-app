@@ -3,14 +3,17 @@ import {
   CharacterDifficultyHint,
   ObjectConsoleConfig,
   ObjectConsoleType,
+  ProtagonistId,
+  SceneObjectData,
   TerrarkanaSaveData,
+  Vec3Tuple,
 } from '../types.ts';
 
 export const PRELUDIO_COMPLETED_FLAG = 'preludio_completato';
 export const PRELUDIO_SKIPPED_FLAG = 'preludio_test_superato';
 
 export const PRELUDIO_DIARY_FRAGMENT =
-  'Diario del Preludio — Porto e Scogliera: Sul pontile di partenza Nira e Timo hanno tarato la Bussola delle Maree Antiche, a bordo della barca hanno recuperato la Chiave di Ferro Antica e sulla lanterna della scogliera hanno acceso la pietra a cinque spicchi (3/5) per ottenere il Cristallo della Trama.';
+  'Diario di Lumenia — Porto e Scogliera: Sul pontile di partenza Nira e Timo hanno tarato la Bussola delle Maree Antiche, a bordo della barca hanno recuperato la Chiave di Ferro Antica e sulla lanterna della scogliera hanno acceso la pietra a cinque spicchi (3/5) per ottenere il Cristallo della Trama.';
 
 export interface PreludioStageData {
   id: 'pontile' | 'barca' | 'lanterna' | 'sigillo_cristallo';
@@ -30,7 +33,6 @@ export interface PreludioStageData {
   expectedAnswer: string;
   backdropClass: string;
 }
-
 export const PRELUDIO_STAGES: PreludioStageData[] = [
   {
     id: 'pontile',
@@ -185,7 +187,7 @@ export const PRELUDIO_STAGES: PreludioStageData[] = [
     narrativeSpeaker: 'Timo',
     narrativePortrait: 'assets/sprites/timo_ritratto.png',
     narrativeText:
-      'Al centro della lanterna riposa una pietra circolare divisa in cinque parti uguali. È l’ultimo sigillo del Preludio: solo illuminandone tre quinti il Cristallo della Trama si risveglierà nelle mani di Nira e Timo!',
+      'Al centro della lanterna riposa una pietra circolare divisa in cinque parti uguali. È l’ultimo sigillo di Lumenia: solo illuminandone tre quinti il Cristallo della Trama si risveglierà nelle mani di Nira e Timo!',
     rewardItemId: 'cristallo_trama_numeralia',
     rewardItemName: 'Cristallo della Trama',
     rewardLine:
@@ -302,11 +304,287 @@ export function applyPreludioCompletion(
 
   const preludioItems = ['chiave_marea_chora', 'chiave_ferro_bosco', 'cristallo_trama_numeralia'];
   const nextInventory = Array.from(new Set([...save.inventoryItems, ...preludioItems]));
+  const prevByAdv = save.inventoryItemsByAdventure ?? {};
+  const nextPreludioItems = Array.from(new Set([...(prevByAdv.preludio ?? []), ...preludioItems]));
 
   return {
     ...save,
     storyFlags: nextFlags,
     storyFragments: nextFragments,
     inventoryItems: nextInventory,
+    inventoryItemsByAdventure: {
+      ...prevByAdv,
+      preludio: nextPreludioItems,
+    },
+  };
+}
+
+// --- FASE 1: Struttura completa del Preludio "Il porto della Lanterna" ---
+
+export const PRELUDIO_COMPLETION_RATIO = 0.7;
+
+export type PreludioPlaceRole = 'core' | 'optional';
+
+export interface PreludioPlaceSpec {
+  id: string;
+  name: string;
+  role: PreludioPlaceRole;
+  totalChallenges: 8 | 6;
+  requiredToComplete: number;
+  characterIds: string[];
+  diaryFragment?: string;
+}
+
+export const PRELUDIO_CHARACTER_IDS = ['tessa', 'ermete', 'donna_laodice', 'timo'] as const;
+
+export const PRELUDIO_FORBIDDEN_CHARACTER_IDS = [
+  'eldrin',
+  'ilde',
+  'ismara',
+  'nereo',
+  'pelagio',
+  'aurelia',
+  'viandante_grigio',
+] as const;
+
+export const PRELUDIO_CORE_PLACE_IDS = [
+  'molo_porto_lanterna',
+  'magazzino_faro',
+  'galleria_scogliera',
+  'lanterna_faro',
+] as const;
+
+export const PRELUDIO_OPTIONAL_PLACE_IDS = [
+  'banchina_pescatori',
+  'scogliera_gabbiani',
+] as const;
+
+export const PRELUDIO_ALL_PLACE_IDS = [
+  ...PRELUDIO_CORE_PLACE_IDS,
+  ...PRELUDIO_OPTIONAL_PLACE_IDS,
+] as const;
+
+export const PRELUDIO_PLACE_SPECS: Record<string, PreludioPlaceSpec> = {
+  molo_porto_lanterna: {
+    id: 'molo_porto_lanterna',
+    name: 'Molo del porto',
+    role: 'core',
+    totalChallenges: 8,
+    requiredToComplete: Math.ceil(8 * PRELUDIO_COMPLETION_RATIO),
+    characterIds: ['donna_laodice', 'tessa', 'timo_preludio'],
+  },
+  magazzino_faro: {
+    id: 'magazzino_faro',
+    name: 'Magazzino del faro',
+    role: 'core',
+    totalChallenges: 8,
+    requiredToComplete: Math.ceil(8 * PRELUDIO_COMPLETION_RATIO),
+    characterIds: ['donna_laodice', 'ermete'],
+  },
+  galleria_scogliera: {
+    id: 'galleria_scogliera',
+    name: 'Galleria e scogliera',
+    role: 'core',
+    totalChallenges: 8,
+    requiredToComplete: Math.ceil(8 * PRELUDIO_COMPLETION_RATIO),
+    characterIds: ['timo_preludio', 'ermete'],
+  },
+  lanterna_faro: {
+    id: 'lanterna_faro',
+    name: 'Lanterna del faro',
+    role: 'core',
+    totalChallenges: 8,
+    requiredToComplete: Math.ceil(8 * PRELUDIO_COMPLETION_RATIO),
+    characterIds: ['ermete', 'donna_laodice'],
+  },
+  banchina_pescatori: {
+    id: 'banchina_pescatori',
+    name: 'Banchina dei pescatori',
+    role: 'optional',
+    totalChallenges: 6,
+    requiredToComplete: Math.ceil(6 * PRELUDIO_COMPLETION_RATIO),
+    characterIds: ['tessa'],
+    diaryFragment:
+      'Lumenia — Banchina dei pescatori: Tessa ha raccontato come il porto legga le maree dall’altezza delle bitte e dalle reti asciugate al vento.',
+  },
+  scogliera_gabbiani: {
+    id: 'scogliera_gabbiani',
+    name: 'Scogliera dei gabbiani',
+    role: 'optional',
+    totalChallenges: 6,
+    requiredToComplete: Math.ceil(6 * PRELUDIO_COMPLETION_RATIO),
+    characterIds: ['timo_preludio', 'tessa'],
+    diaryFragment:
+      'Lumenia — Scogliera dei gabbiani: lassù tra i nidi bianchi, Timo ha fiutato il vecchio sentiero dei segnali che scruta il mare aperto.',
+  },
+};
+
+export function isPreludioPlaceCompleted(
+  placeId: string,
+  solvedIndices: number[] | undefined
+): boolean {
+  const spec = PRELUDIO_PLACE_SPECS[placeId];
+  if (!spec) return false;
+  const validSolved = new Set(
+    (solvedIndices ?? []).filter(
+      (idx) => Number.isInteger(idx) && idx >= 0 && idx < spec.totalChallenges
+    )
+  );
+  return validSolved.size >= spec.requiredToComplete;
+}
+
+export function isPreludioFinaleUnlocked(
+  exerciseProgressByPlace: Record<string, number[]>
+): boolean {
+  return PRELUDIO_CORE_PLACE_IDS.every((placeId) =>
+    isPreludioPlaceCompleted(placeId, exerciseProgressByPlace[placeId])
+  );
+}
+
+export function getPreludioProgressSummary(
+  save: Pick<TerrarkanaSaveData, 'exerciseProgressByPlace'>
+): {
+  coreCompletedCount: number;
+  coreTotalCount: number;
+  optionalCompletedCount: number;
+  optionalTotalCount: number;
+  finaleUnlocked: boolean;
+} {
+  const coreCompletedCount = PRELUDIO_CORE_PLACE_IDS.filter((id) =>
+    isPreludioPlaceCompleted(id, save.exerciseProgressByPlace[id])
+  ).length;
+  const optionalCompletedCount = PRELUDIO_OPTIONAL_PLACE_IDS.filter((id) =>
+    isPreludioPlaceCompleted(id, save.exerciseProgressByPlace[id])
+  ).length;
+  return {
+    coreCompletedCount,
+    coreTotalCount: PRELUDIO_CORE_PLACE_IDS.length,
+    optionalCompletedCount,
+    optionalTotalCount: PRELUDIO_OPTIONAL_PLACE_IDS.length,
+    finaleUnlocked: coreCompletedCount === PRELUDIO_CORE_PLACE_IDS.length,
+  };
+}
+
+// --- FASE 2: Scelta definitiva del protagonista del Preludio (Nira o Aren) ---
+
+export const PRELUDIO_PROTAGONIST_NIRA_FLAG = 'preludio_protagonista_nira';
+export const PRELUDIO_PROTAGONIST_AREN_FLAG = 'preludio_protagonista_aren';
+export const PRELUDIO_PROTAGONIST_LOCKED_FLAG = 'preludio_protagonista_definitivo';
+
+export interface PreludioProtagonistChoiceMeta {
+  id: ProtagonistId;
+  name: string;
+  traitLabel: string;
+  description: string;
+  portraitPath: string;
+  accentHex: string;
+}
+
+export const PRELUDIO_PROTAGONIST_CHOICES: Record<ProtagonistId, PreludioProtagonistChoiceMeta> = {
+  nira: {
+    id: 'nira',
+    name: 'Nira',
+    traitLabel: 'Impulsiva e pratica',
+    description:
+      'Agisce con istinto e rapidità: si lancia subito lungo il molo e legge gli indizi sul campo insieme a Timo.',
+    portraitPath: 'assets/sprites/nira_ritratto.png',
+    accentHex: '#ea580c',
+  },
+  aren: {
+    id: 'aren',
+    name: 'Aren',
+    traitLabel: 'Metodico e osservatore',
+    description:
+      'Osserva con calma ogni dettaglio: controlla misure, registri e riferimenti prima di muovere il passo successivo.',
+    portraitPath: 'assets/sprites/aren_ritratto.png',
+    accentHex: '#0ea5e9',
+  },
+};
+
+export function getPreludioProtagonistId(
+  save: Pick<TerrarkanaSaveData, 'storyFlags'>
+): ProtagonistId | null {
+  if (save.storyFlags[PRELUDIO_PROTAGONIST_AREN_FLAG]) return 'aren';
+  if (save.storyFlags[PRELUDIO_PROTAGONIST_NIRA_FLAG]) return 'nira';
+  return null;
+}
+
+export function isPreludioProtagonistLocked(
+  save: Pick<TerrarkanaSaveData, 'storyFlags'>
+): boolean {
+  return (
+    Boolean(save.storyFlags[PRELUDIO_PROTAGONIST_LOCKED_FLAG]) &&
+    getPreludioProtagonistId(save) !== null
+  );
+}
+
+export function lockPreludioProtagonist(
+  save: TerrarkanaSaveData,
+  protagonistId: ProtagonistId
+): TerrarkanaSaveData {
+  // La scelta del Preludio è definitiva fino al completamento del Preludio
+  if (isPreludioProtagonistLocked(save) && !save.storyFlags[PRELUDIO_COMPLETED_FLAG]) {
+    return save;
+  }
+  return {
+    ...save,
+    storyFlags: {
+      ...save.storyFlags,
+      [PRELUDIO_PROTAGONIST_LOCKED_FLAG]: true,
+      [PRELUDIO_PROTAGONIST_NIRA_FLAG]: protagonistId === 'nira',
+      [PRELUDIO_PROTAGONIST_AREN_FLAG]: protagonistId === 'aren',
+    },
+  };
+}
+
+export function buildTimoPreludioCompanion(
+  position: Vec3Tuple = [1.9, 0, 0.4]
+): SceneObjectData {
+  return {
+    id: 'timo_compagno_preludio',
+    name: 'Timo',
+    description:
+      'Timo ti accompagna per tutto il porto della Lanterna, fiutando indizi e passaggi lungo la costa.',
+    kind: 'sprite_character',
+    characterId: 'timo_preludio',
+    spritePath: 'assets/sprites/timo.png',
+    placeholderColor: '#7c3aed',
+    position,
+    rotationY: 0,
+  };
+}
+
+// --- FASE 4: Finale di Lumenia (Bussola e Lettera per Domus Quinque solo dentro Lumenia) ---
+
+export const LUMENIA_FINALE_UNLOCKED_FLAG = 'lumenia_finale_sbloccato';
+export const LUMENIA_FINALE_DIARY_FRAGMENT =
+  'Diario di Lumenia — Finale della Lanterna: con i quattro luoghi del nucleo completati, la grande lente del faro si è riaccesa. Donna Laodice ed Ermete hanno affidato la Bussola e la Lettera sigillata per Domus Quinque.';
+
+export const LUMENIA_FINALE_ITEM_IDS = [
+  'bussola_domus_quinque',
+  'lettera_domus_quinque',
+] as const;
+
+export function applyLumeniaFinale(save: TerrarkanaSaveData): TerrarkanaSaveData {
+  const prevByAdv = save.inventoryItemsByAdventure ?? {};
+  const nextPreludioItems = Array.from(
+    new Set([...(prevByAdv.preludio ?? []), ...LUMENIA_FINALE_ITEM_IDS])
+  );
+  const nextFragments = save.storyFragments.includes(LUMENIA_FINALE_DIARY_FRAGMENT)
+    ? save.storyFragments
+    : [...save.storyFragments, LUMENIA_FINALE_DIARY_FRAGMENT];
+
+  return {
+    ...save,
+    storyFlags: {
+      ...save.storyFlags,
+      [LUMENIA_FINALE_UNLOCKED_FLAG]: true,
+      [PRELUDIO_COMPLETED_FLAG]: true,
+    },
+    storyFragments: nextFragments,
+    inventoryItemsByAdventure: {
+      ...prevByAdv,
+      preludio: nextPreludioItems,
+    },
   };
 }

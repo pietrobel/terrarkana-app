@@ -12,7 +12,7 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "test": "tsx src/terrarkana/__tests__/step0.test.ts && tsx src/terrarkana/__tests__/step1.test.ts && tsx src/terrarkana/__tests__/step2.test.ts && tsx src/terrarkana/__tests__/step3.test.ts && tsx src/terrarkana/__tests__/step4.test.ts && tsx src/terrarkana/__tests__/step5.test.ts && tsx src/terrarkana/__tests__/step6.test.ts && tsx src/terrarkana/__tests__/step7.test.ts && tsx src/terrarkana/__tests__/menuFlow.test.ts && tsx src/terrarkana/__tests__/protagonists.test.ts && tsx src/terrarkana/__tests__/updates.test.ts && tsx src/terrarkana/__tests__/placeIdentity.test.ts",
+    "test": "tsx src/terrarkana/__tests__/step0.test.ts && tsx src/terrarkana/__tests__/step1.test.ts && tsx src/terrarkana/__tests__/step2.test.ts && tsx src/terrarkana/__tests__/step3.test.ts && tsx src/terrarkana/__tests__/step4.test.ts && tsx src/terrarkana/__tests__/step5.test.ts && tsx src/terrarkana/__tests__/step6.test.ts && tsx src/terrarkana/__tests__/step7.test.ts && tsx src/terrarkana/__tests__/menuFlow.test.ts && tsx src/terrarkana/__tests__/protagonists.test.ts && tsx src/terrarkana/__tests__/updates.test.ts && tsx src/terrarkana/__tests__/placeIdentity.test.ts && tsx src/terrarkana/__tests__/lumenia.test.ts",
     "test:e2e": "playwright test"
   },
   "dependencies": {

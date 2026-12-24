@@ -63,16 +63,18 @@ for (const [charId, dlg] of Object.entries(CHARACTER_DIALOGUES)) {
 const validChoraUnlockFlags = new Set(
   CHORA_SANCTUARY_ORDER.slice(1).map((id) => getChoraUnlockFlag(id))
 );
+const validLevelUnlockFlags = new Set(['ponte_multipli_levatoio_abbassato']);
 
-// 3. Verifica che ogni uscita bloccata da requiresStoryFlag sia sbloccabile da un dialogo o progressione Chora
+// 3. Verifica che ogni uscita bloccata da requiresStoryFlag sia sbloccabile da un dialogo, santuario Chora o prova del luogo
 for (const place of PLACES) {
   for (const vp of place.viewpoints) {
     for (const exit of vp.exits) {
       if (exit.requiresStoryFlag) {
         assert.ok(
           allUnlockedFlags.has(exit.requiresStoryFlag) ||
-            validChoraUnlockFlags.has(exit.requiresStoryFlag),
-          `Flag "${exit.requiresStoryFlag}" richiesto su ${exit.id} ma mai sbloccato nei dialoghi o santuari`
+            validChoraUnlockFlags.has(exit.requiresStoryFlag) ||
+            validLevelUnlockFlags.has(exit.requiresStoryFlag),
+          `Flag "${exit.requiresStoryFlag}" richiesto su ${exit.id} ma mai sbloccato nei dialoghi, santuari o prove`
         );
         assert.ok(exit.lockedHint, `Uscita ${exit.id} richiede lockedHint`);
       }

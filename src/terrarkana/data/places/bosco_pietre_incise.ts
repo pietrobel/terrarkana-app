@@ -90,7 +90,6 @@ export const BOSCO_PIETRE_INCISE_SHEET: PlaceSheet = {
           placeholderColor: '#64748b',
           position: [-0.85, 0, 1.85],
           rotationY: 0,
-          scale: 1,
         },
       ],
       exits: [

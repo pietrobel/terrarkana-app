@@ -1452,13 +1452,12 @@ export function buildForegroundDepthLayer(
   };
 
   let foregroundCount = 0;
-  // Due fianchi in primo piano (sinistra e destra vicino alla camera, senza ostruire il centro)
-  for (let sideIdx = 0; sideIdx < 10; sideIdx++) {
-    const side = sideIdx % 2 === 0 ? -1 : 1;
-    const fwdDist = 3.1 + (sideIdx % 5) * 0.62 + rng() * 0.45;
-    const latDist = 2.65 + (sideIdx % 3) * 0.72 + rng() * 0.65;
-    const px = camVec.x + forward.x * fwdDist + right.x * side * latDist;
-    const pz = camVec.z + forward.z * fwdDist + right.z * side * latDist;
+  // Distribuzione uniforme a 360° intorno al centro per mantenere profondità in ogni direzione
+  for (let sideIdx = 0; sideIdx < 14; sideIdx++) {
+    const angle = (sideIdx / 14) * Math.PI * 2 + (rng() - 0.5) * 0.25;
+    const radialDist = sideIdx % 2 === 0 ? 3.55 + rng() * 0.95 : 6.45 + rng() * 1.45;
+    const px = camVec.x + Math.sin(angle) * radialDist;
+    const pz = camVec.z - Math.cos(angle) * radialDist;
     if (!isSpotSafe(px, pz)) continue;
 
     const cluster = new THREE.Group();
@@ -2140,16 +2139,166 @@ export function buildViewpointExitPaths(
     group.add(segGroup);
   };
 
+  const horizonColor = new THREE.Color(spec.palette.skyHorizonHex);
+  const baseRunnerColor = new THREE.Color(
+    isEarthTrail ? spec.palette.pavingPrimary : isWoodBoardwalk ? 0x7c4c28 : spec.palette.stoneMid
+  );
+  const baseBorderColor = new THREE.Color(
+    isEarthTrail ? spec.palette.stoneDark : isWoodBoardwalk ? 0x4b2c17 : spec.palette.pavingSecondary
+  );
+
+  const buildHorizonContinuation = (ex: SceneExitData) => {
+    // Non tracciare sentieri terrestri sull'acqua aperta dietro una barca
+    if (ex.style === 'boat') return;
+    // L'uscita nord di Porto della Chora ha già la sua banchina/ponte dedicata (chora_north_causeway)
+    if (placeId === 'porto_chora' && ex.id === 'portale_santuario_sequenze') return;
+
+    const exDist = Math.hypot(ex.position[0], ex.position[2]);
+    const dirX = exDist > 0.1 ? ex.position[0] / exDist : -Math.sin(ex.rotationY ?? 0);
+    const dirZ = exDist > 0.1 ? ex.position[2] / exDist : -Math.cos(ex.rotationY ?? 0);
+    const angleY = Math.atan2(dirX, dirZ);
+
+    const contGroup = new THREE.Group();
+    contGroup.name = `exit_horizon_path_${ex.id}`;
+    contGroup.userData.nonInteractive = true;
+
+    const spans: Array<{
+      startR: number;
+      endR: number;
+      width: number;
+      fogMix: number;
+      details: 'full' | 'light' | 'none';
+    }> = [
+      { startR: Math.max(exDist - 0.3, 6.8), endR: 18.5, width: isEarthTrail ? 1.38 : isWoodBoardwalk ? 1.28 : 1.32, fogMix: 0.0, details: 'full' },
+      { startR: 18.0, endR: 36.0, width: isEarthTrail ? 1.18 : isWoodBoardwalk ? 1.14 : 1.14, fogMix: 0.24, details: 'light' },
+      { startR: 35.4, endR: 62.0, width: isEarthTrail ? 0.92 : isWoodBoardwalk ? 0.96 : 0.92, fogMix: 0.56, details: 'none' },
+    ];
+
+    for (const span of spans) {
+      const segLen = span.endR - span.startR;
+      const midR = (span.startR + span.endR) * 0.5;
+      const midX = dirX * midR;
+      const midZ = dirZ * midR;
+
+      const bedColor = isWoodBoardwalk && span.details === 'none'
+        ? new THREE.Color(spec.palette.stoneMid).lerp(horizonColor, span.fogMix)
+        : baseRunnerColor.clone().lerp(horizonColor, span.fogMix);
+      const bedMat = new THREE.MeshStandardMaterial({
+        color: bedColor,
+        roughness: isEarthTrail ? 0.96 : 0.88,
+        metalness: 0.02,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -1,
+      });
+      const bedThickness = isWoodBoardwalk ? 0.14 : 0.026;
+      const bedY = isWoodBoardwalk ? 0.01 : 0.013;
+
+      const bed = new THREE.Mesh(
+        new THREE.BoxGeometry(span.width, bedThickness, segLen + 0.4),
+        bedMat
+      );
+      bed.position.set(midX, bedY, midZ);
+      bed.rotation.y = angleY;
+      bed.receiveShadow = span.details !== 'none';
+      bed.castShadow = false;
+      bed.userData.nonInteractive = true;
+      contGroup.add(bed);
+
+      if (span.details !== 'none') {
+        const edgeMat = new THREE.MeshStandardMaterial({
+          color: baseBorderColor.clone().lerp(horizonColor, span.fogMix),
+          roughness: 0.9,
+          metalness: 0.03,
+          polygonOffset: true,
+          polygonOffsetFactor: -1,
+          polygonOffsetUnits: -1,
+        });
+
+        if (isWoodBoardwalk) {
+          // Passerella costiera con traverse e pali di sostegno sull'acqua
+          const plankStep = span.details === 'full' ? 0.85 : 1.75;
+          for (let r = span.startR + 0.5; r <= span.endR - 0.5; r += plankStep) {
+            const plank = new THREE.Mesh(
+              new THREE.BoxGeometry(span.width + 0.12, 0.03, 0.24),
+              edgeMat
+            );
+            plank.position.set(dirX * r, bedY + 0.08, dirZ * r);
+            plank.rotation.y = angleY;
+            plank.receiveShadow = span.details === 'full';
+            plank.userData.nonInteractive = true;
+            contGroup.add(plank);
+          }
+          const pileStep = span.details === 'full' ? 3.2 : 5.5;
+          const perpX = Math.cos(angleY) * (span.width * 0.48);
+          const perpZ = -Math.sin(angleY) * (span.width * 0.48);
+          for (let r = span.startR + 1.4; r <= span.endR - 0.8; r += pileStep) {
+            for (const side of [-1, 1] as const) {
+              const pile = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.11, 0.13, 0.72, 6),
+                edgeMat
+              );
+              pile.position.set(dirX * r + side * perpX, -0.18, dirZ * r + side * perpZ);
+              pile.userData.nonInteractive = true;
+              contGroup.add(pile);
+            }
+          }
+        } else if (isEarthTrail) {
+          // Sassi piatti che si diradano verso il fondo del bosco
+          const stoneStep = span.details === 'full' ? 1.25 : 2.6;
+          let idx = 0;
+          for (let r = span.startR + 0.8; r <= span.endR - 0.6; r += stoneStep) {
+            idx += 1;
+            const lateral = (idx % 2 === 0 ? 1 : -1) * 0.16;
+            const stone = new THREE.Mesh(
+              jitterLowPolyStoneGeometry(
+                new THREE.CylinderGeometry(0.28, 0.34, 0.032, 7),
+                idx * 1.9 + r,
+                0.05,
+                0.008
+              ),
+              stepStoneMat
+            );
+            stone.position.set(
+              dirX * r + Math.cos(angleY) * lateral,
+              0.024,
+              dirZ * r - Math.sin(angleY) * lateral
+            );
+            stone.scale.set(1.12, 1, 0.85);
+            stone.rotation.y = angleY + idx * 0.45;
+            stone.receiveShadow = span.details === 'full';
+            stone.userData.nonInteractive = true;
+            contGroup.add(stone);
+          }
+        } else {
+          // Cordoli laterali in pietra che accompagnano la strada verso l'orizzonte
+          const perpX = Math.cos(angleY) * (span.width * 0.5 + 0.07);
+          const perpZ = -Math.sin(angleY) * (span.width * 0.5 + 0.07);
+          for (const side of [-1, 1] as const) {
+            const curb = new THREE.Mesh(
+              new THREE.BoxGeometry(0.14, 0.04, segLen + 0.3),
+              edgeMat
+            );
+            curb.position.set(midX + side * perpX, 0.02, midZ + side * perpZ);
+            curb.rotation.y = angleY;
+            curb.receiveShadow = span.details === 'full';
+            curb.userData.nonInteractive = true;
+            contGroup.add(curb);
+          }
+        }
+      }
+    }
+
+    group.add(contGroup);
+  };
+
   let pathCount = 0;
   exits.forEach((ex, idx) => {
     const [fx, fz] = entryFeet[idx];
     buildPathSegment(hubX, hubZ, fx, fz);
-    // Prosegue visibilmente il sentiero oltre la soglia di porte/archi/sentieri (mai un varco isolato)
-    if (ex.style === 'arch' || ex.style === 'door' || ex.style === 'path') {
-      const rotY = ex.rotationY ?? 0;
-      const outX = ex.position[0] - Math.sin(rotY) * 4.8;
-      const outZ = ex.position[2] - Math.cos(rotY) * 4.8;
-      buildPathSegment(ex.position[0], ex.position[2], outX, outZ);
+    // Prosegue visibilmente il sentiero oltre la soglia fino all'orizzonte (mai un varco o un sentiero troncato)
+    if (ex.style === 'arch' || ex.style === 'door' || ex.style === 'path' || ex.style === 'steps') {
+      buildHorizonContinuation(ex);
     }
     pathCount += 1;
   });

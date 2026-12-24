@@ -94,7 +94,6 @@ export const PONTE_MULTIPLI_SHEET: PlaceSheet = {
           placeholderColor: '#0369a1',
           position: [-4.05, 0, 1.85],
           rotationY: 0,
-          scale: 1,
         },
       ],
       exits: [
@@ -107,6 +106,9 @@ export const PONTE_MULTIPLI_SHEET: PlaceSheet = {
           style: 'path',
           position: [4.15, 0, -2.65],
           rotationY: -0.35,
+          requiresStoryFlag: 'ponte_multipli_levatoio_abbassato',
+          lockedHint:
+            'Ismara: «Il ponte levatoio resta alzato finché non risolvi le prove dell’Abaco qui sul ponte. Completa il livello per abbassarlo!»',
         },
         {
           id: 'ritorno_bosco_radura',

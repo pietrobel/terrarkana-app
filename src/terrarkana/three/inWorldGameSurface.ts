@@ -199,6 +199,57 @@ function wrapLines(
   return lines;
 }
 
+function wrapLinesFull(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  maxWidth: number
+): string[] {
+  const paragraphs = text.replace(/\r\n/g, '\n').split('\n');
+  const lines: string[] = [];
+  for (const para of paragraphs) {
+    const words = para.replace(/\s+/g, ' ').trim().split(' ').filter(Boolean);
+    if (words.length === 0) continue;
+    let current = '';
+    for (const word of words) {
+      const candidate = current ? `${current} ${word}` : word;
+      if (ctx.measureText(candidate).width <= maxWidth) {
+        current = candidate;
+      } else {
+        if (current) lines.push(current);
+        current = word;
+      }
+    }
+    if (current) lines.push(current);
+  }
+  return lines;
+}
+
+function fitWrappedLines(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  maxWidth: number,
+  maxHeight: number,
+  startSize: number,
+  minSize: number,
+  fontWeight: string,
+  fontFamily: string,
+  lineHeightRatio = 1.24
+): { fontSize: number; lineHeight: number; lines: string[] } {
+  for (let size = startSize; size >= minSize; size -= 0.5) {
+    ctx.font = `${fontWeight} ${size}px ${fontFamily}`;
+    const lineHeight = Math.ceil(size * lineHeightRatio);
+    const lines = wrapLinesFull(ctx, text, maxWidth);
+    const maxLineW = lines.reduce((m, l) => Math.max(m, ctx.measureText(l).width), 0);
+    if (lines.length * lineHeight <= maxHeight && maxLineW <= maxWidth + 1) {
+      return { fontSize: size, lineHeight, lines };
+    }
+  }
+  ctx.font = `${fontWeight} ${minSize}px ${fontFamily}`;
+  const lineHeight = Math.ceil(minSize * lineHeightRatio);
+  const lines = wrapLinesFull(ctx, text, maxWidth);
+  return { fontSize: minSize, lineHeight, lines };
+}
+
 function drawPuzzleDiagram(
   ctx: CanvasRenderingContext2D,
   kind: MapPuzzleDiagramKind,
@@ -526,13 +577,16 @@ function createMainSurfaceTexture(
   );
 
   ctx.fillStyle = theme.textHex;
-  ctx.font = 'bold 28px Georgia, serif';
-  const titleLines = wrapLines(ctx, payload.title, 780, 1);
-  ctx.fillText(titleLines[0] ?? payload.objectName, 36, 52);
+  const titleMaxW = payload.progressText ? 610 : 780;
+  const titleFit = fitWrappedLines(ctx, payload.title, titleMaxW, 42, 26, 17, 'bold', 'Georgia, serif', 1.12);
+  ctx.font = `bold ${titleFit.fontSize}px Georgia, serif`;
+  titleFit.lines.forEach((tl, idx) => {
+    ctx.fillText(tl, 36, 48 + idx * titleFit.lineHeight);
+  });
 
   if (payload.progressText) {
     ctx.fillStyle = theme.subTextHex;
-    ctx.font = 'bold 16px sans-serif';
+    ctx.font = 'bold 15px sans-serif';
     ctx.textAlign = 'right';
     ctx.fillText(payload.progressText, CANVAS_W - 140, 32);
   }
@@ -549,46 +603,131 @@ function createMainSurfaceTexture(
   const contentRight = isChoicesMode ? CANVAS_W - 36 : 596;
   const contentW = contentRight - 36;
 
-  // Zona testo enigma (sotto i pulsanti 3D tab/indizio a y = 148)
+  // Calcola prima lo spazio riservato in basso per banner di risposta e riquadro indizio
+  const bannerW = isChoicesMode ? CANVAS_W - 72 : contentW;
+  const bannerText = payload.isSolved
+    ? payload.solvedBannerText ?? 'Enigma risolto! Premi ← per tornare alla scena.'
+    : payload.errorMsg ?? payload.statusMsg ?? payload.usableItemFeedback ?? '';
+  const bannerFit = bannerText
+    ? fitWrappedLines(ctx, bannerText, bannerW - 28, 48, 16.5, 12, 'bold', 'sans-serif', 1.18)
+    : null;
+  const bannerH = bannerFit ? Math.max(44, bannerFit.lines.length * bannerFit.lineHeight + 16) : 0;
+  const bannerY = CANVAS_H - 28 - bannerH;
+
+  const showHintBox = Boolean(payload.showHint && payload.hintText);
+  const hintMaxTextH = showHintBox ? (isChoicesMode ? 88 : 112) : 0;
+  const hintFit =
+    showHintBox && payload.hintText
+      ? fitWrappedLines(ctx, payload.hintText, contentW - 24, hintMaxTextH, 15, 10.5, 'normal', 'sans-serif', 1.2)
+      : null;
+  const hintBoxH = hintFit ? Math.max(54, Math.min(144, 30 + hintFit.lines.length * hintFit.lineHeight + 10)) : 0;
+  const hintBoxY = (bannerFit ? bannerY - 8 : CANVAS_H - 28) - hintBoxH;
+
+  const contentBottom = showHintBox ? hintBoxY - 8 : bannerFit ? bannerY - 8 : CANVAS_H - 28;
+  const promptTop = 152;
+  const totalAvailH = Math.max(120, contentBottom - promptTop);
+
+  const hasDiagramOrBoard =
+    Boolean(payload.boardRows && payload.boardRows.length > 0) ||
+    Boolean(payload.diagramKind && !isChoicesMode);
+  const hasExpression = Boolean(payload.expression);
+  const hasSubline = Boolean(payload.subline);
+
+  // Riserva spazio equilibrato per diagramma, espressione e sottotitolo così il testo resta sempre intero
+  const exprFit =
+    hasExpression && payload.expression
+      ? fitWrappedLines(ctx, payload.expression, contentW - 36, 76, 27, 16, 'bold', 'sans-serif', 1.16)
+      : null;
+  const exprBoxH = exprFit ? Math.max(48, exprFit.lines.length * exprFit.lineHeight + 18) : 0;
+  const subFit =
+    hasSubline && payload.subline
+      ? fitWrappedLines(ctx, payload.subline, contentW, 44, 16, 12, 'italic', 'sans-serif', 1.2)
+      : null;
+  const subH = subFit ? subFit.lines.length * subFit.lineHeight + 8 : 0;
+
+  const minDiagramH = hasDiagramOrBoard ? (showHintBox ? 116 : 154) : 0;
+  const reservedNonPromptH =
+    (exprBoxH > 0 ? exprBoxH + 10 : 0) +
+    subH +
+    (minDiagramH > 0 ? minDiagramH + 8 : 0);
+  const promptMaxH = Math.max(
+    hasDiagramOrBoard ? 96 : 110,
+    Math.min(
+      hasDiagramOrBoard ? Math.max(150, totalAvailH - reservedNonPromptH) : totalAvailH - reservedNonPromptH,
+      totalAvailH - (exprBoxH > 0 ? exprBoxH + 10 : 0) - subH - (hasDiagramOrBoard ? 98 : 0)
+    )
+  );
+
+  // Zona testo enigma (100% leggibile, senza tagli)
   ctx.textAlign = 'left';
   ctx.textBaseline = 'top';
   ctx.fillStyle = theme.textHex;
-  ctx.font = isChoicesMode ? 'bold 24px sans-serif' : 'bold 21px sans-serif';
-  const promptMaxLines = payload.diagramKind || payload.boardRows ? 4 : 6;
-  const promptLines = wrapLines(ctx, payload.prompt, contentW, promptMaxLines);
-  let cursorY = 160;
-  for (const line of promptLines) {
+  const promptStartSize = isChoicesMode ? 23 : hasDiagramOrBoard ? 18.5 : 20.5;
+  const promptFit = fitWrappedLines(
+    ctx,
+    payload.prompt,
+    contentW,
+    promptMaxH,
+    promptStartSize,
+    12,
+    'bold',
+    'sans-serif',
+    1.22
+  );
+  ctx.font = `bold ${promptFit.fontSize}px sans-serif`;
+  let cursorY = promptTop;
+  for (const line of promptFit.lines) {
     ctx.fillText(line, 36, cursorY);
-    cursorY += isChoicesMode ? 31 : 27;
+    cursorY += promptFit.lineHeight;
   }
 
-  if (payload.subline) {
+  if (exprFit && payload.expression) {
+    const exprTop = cursorY + 8;
+    drawRoundedRect(ctx, 36, exprTop, contentW, exprBoxH, 12);
+    ctx.fillStyle = theme.bgHex === '#f4e8ce' ? 'rgba(120, 78, 35, 0.14)' : 'rgba(15, 23, 42, 0.86)';
+    ctx.fill();
+    ctx.strokeStyle = theme.accentHex;
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+
+    ctx.fillStyle = theme.accentHex;
+    ctx.font = `bold ${exprFit.fontSize}px sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const centerX = 36 + contentW / 2;
+    exprFit.lines.forEach((el, idx) => {
+      const ly = exprTop + exprBoxH / 2 + (idx - (exprFit.lines.length - 1) / 2) * exprFit.lineHeight;
+      ctx.fillText(el, centerX, ly);
+    });
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    cursorY = exprTop + exprBoxH + 8;
+  }
+
+  if (subFit && payload.subline) {
     ctx.fillStyle = theme.subTextHex;
-    ctx.font = 'italic 17px sans-serif';
-    const subLines = wrapLines(ctx, payload.subline, contentW, 2);
-    for (const s of subLines) {
-      ctx.fillText(s, 36, cursorY + 4);
-      cursorY += 22;
+    ctx.font = `italic ${subFit.fontSize}px sans-serif`;
+    for (const s of subFit.lines) {
+      ctx.fillText(s, 36, cursorY + 3);
+      cursorY += subFit.lineHeight;
     }
-    cursorY += 8;
+    cursorY += 6;
   }
 
-  // Diagramma dell'enigma o griglia Chora
-  if (payload.boardRows && payload.boardRows.length > 0) {
-    const boardH = isChoicesMode ? 170 : 185;
-    drawBoardRows(ctx, payload.boardRows, 36, Math.max(cursorY + 6, 232), contentW, boardH, theme);
-    cursorY = Math.max(cursorY + 6, 232) + boardH + 10;
-  } else if (payload.diagramKind && !isChoicesMode) {
-    const diagH = 168;
-    const diagY = Math.max(cursorY + 8, 266);
-    drawPuzzleDiagram(ctx, payload.diagramKind, 36, diagY, contentW, Math.min(diagH, 456 - diagY), theme);
-    cursorY = diagY + Math.min(diagH, 456 - diagY) + 10;
+  // Diagramma dell'enigma o griglia Chora nello spazio residuo
+  const remainingH = Math.max(0, contentBottom - cursorY - 6);
+  if (payload.boardRows && payload.boardRows.length > 0 && remainingH >= 72) {
+    const boardH = Math.min(isChoicesMode ? 175 : 190, remainingH);
+    drawBoardRows(ctx, payload.boardRows, 36, cursorY + 4, contentW, boardH, theme);
+    cursorY = cursorY + 4 + boardH + 8;
+  } else if (payload.diagramKind && !isChoicesMode && remainingH >= 72) {
+    const diagH = Math.min(182, remainingH);
+    drawPuzzleDiagram(ctx, payload.diagramKind, 36, cursorY + 4, contentW, diagH, theme);
+    cursorY = cursorY + 4 + diagH + 8;
   }
 
-  // Indizio sbloccato
-  if (payload.showHint && payload.hintText) {
-    const hintBoxY = isChoicesMode ? 390 : 458;
-    const hintBoxH = 74;
+  // Indizio sbloccato (testo completo, mai troncato)
+  if (showHintBox && hintFit) {
     drawRoundedRect(ctx, 36, hintBoxY, contentW, hintBoxH, 10);
     ctx.fillStyle = theme.bgHex === '#f4e8ce' ? 'rgba(180, 123, 68, 0.22)' : 'rgba(14, 165, 233, 0.16)';
     ctx.fill();
@@ -597,17 +736,18 @@ function createMainSurfaceTexture(
     ctx.stroke();
 
     ctx.fillStyle = theme.bgHex === '#f4e8ce' ? '#78350f' : '#7dd3fc';
-    ctx.font = 'bold 14px sans-serif';
+    ctx.font = 'bold 13px sans-serif';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
     ctx.fillText(
       `${(payload.hintTierLabel ?? `Liv. ${payload.hintLevel}`).toUpperCase()} (${payload.hintCharacterName ?? 'Guida'}):`,
       48,
-      hintBoxY + 10
+      hintBoxY + 8
     );
     ctx.fillStyle = theme.textHex;
-    ctx.font = '15px sans-serif';
-    const hLines = wrapLines(ctx, payload.hintText, contentW - 24, 2);
-    hLines.forEach((hl, i) => {
-      ctx.fillText(hl, 48, hintBoxY + 30 + i * 19);
+    ctx.font = `${hintFit.fontSize}px sans-serif`;
+    hintFit.lines.forEach((hl, i) => {
+      ctx.fillText(hl, 48, hintBoxY + 26 + i * hintFit.lineHeight);
     });
   }
 
@@ -658,14 +798,9 @@ function createMainSurfaceTexture(
     ctx.fillText(shownVal, dispX + dispW - 16, dispY + 26);
   }
 
-  // Messaggio errore / stato / risolto in basso a sinistra
-  const bannerY = isChoicesMode ? 574 : 546;
-  const bannerW = isChoicesMode ? CANVAS_W - 72 : contentW;
-  const bannerText = payload.isSolved
-    ? payload.solvedBannerText ?? 'Enigma risolto! Premi ← per tornare alla scena.'
-    : payload.errorMsg ?? payload.statusMsg ?? payload.usableItemFeedback ?? '';
-  if (bannerText) {
-    drawRoundedRect(ctx, 36, bannerY, bannerW, 48, 10);
+  // Messaggio errore / stato / risolto in basso a sinistra (auto-adattato, mai troncato)
+  if (bannerFit) {
+    drawRoundedRect(ctx, 36, bannerY, bannerW, bannerH, 10);
     if (payload.isSolved) {
       ctx.fillStyle = 'rgba(16, 185, 129, 0.25)';
       ctx.strokeStyle = '#34d399';
@@ -685,11 +820,13 @@ function createMainSurfaceTexture(
       : payload.errorMsg
         ? '#ffe4e6'
         : theme.textHex;
-    ctx.font = 'bold 17px sans-serif';
+    ctx.font = `bold ${bannerFit.fontSize}px sans-serif`;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    const bLines = wrapLines(ctx, bannerText, bannerW - 28, 1);
-    ctx.fillText(bLines[0] ?? bannerText, 50, bannerY + 24);
+    bannerFit.lines.forEach((bl, idx) => {
+      const ly = bannerY + bannerH / 2 + (idx - (bannerFit.lines.length - 1) / 2) * bannerFit.lineHeight;
+      ctx.fillText(bl, 50, ly);
+    });
   }
 
   // Separatore verticale tra zona enigma e console 3D

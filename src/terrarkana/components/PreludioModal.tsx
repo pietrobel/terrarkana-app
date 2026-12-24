@@ -110,7 +110,7 @@ export const PreludioModal: React.FC<PreludioModalProps> = ({
       setView('complete');
     } else {
       setTestFeedback(
-        `Alcune risposte vanno riviste (${wrong.length} su ${PRELUDIO_ENTRY_TEST.length}): controlla e riprova, oppure gioca il Preludio passo dopo passo.`
+        `Alcune risposte vanno riviste (${wrong.length} su ${PRELUDIO_ENTRY_TEST.length}): controlla e riprova, oppure gioca Lumenia passo dopo passo.`
       );
     }
   };
@@ -146,7 +146,7 @@ export const PreludioModal: React.FC<PreludioModalProps> = ({
             onClick={handleAdvanceStage}
             className="min-h-[4.4cqh] px-[1.3cqw] rounded-[0.85cqh] bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-[1.65cqh] flex items-center gap-[0.4cqw] cursor-pointer shadow"
           >
-            <span>{stageIdx < PRELUDIO_STAGES.length - 1 ? 'Prossima tappa' : 'Completa Preludio'}</span>
+            <span>{stageIdx < PRELUDIO_STAGES.length - 1 ? 'Prossima tappa' : 'Completa Lumenia'}</span>
             <ArrowRight className="w-[1.7cqh] h-[1.7cqh]" aria-hidden="true" />
           </button>
         </div>
@@ -208,7 +208,7 @@ export const PreludioModal: React.FC<PreludioModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-labelledby="preludio-title"
-      className="fixed inset-0 z-50 bg-slate-950/88 backdrop-blur-sm flex items-center justify-center p-[2.2cqw]"
+      className="fixed inset-0 z-50 bg-slate-950/92 flex items-center justify-center p-[2.2cqw]"
     >
       <div
         className={`w-full max-w-[78cqw] max-h-[92cqh] overflow-y-auto rounded-[1.8cqh] border-2 border-teal-400/65 bg-gradient-to-b ${stage.backdropClass} shadow-2xl px-[1.9cqw] py-[1.4cqh] flex flex-col gap-[1.0cqh] text-slate-100`}
@@ -218,14 +218,14 @@ export const PreludioModal: React.FC<PreludioModalProps> = ({
           <div className="space-y-[0.3cqh]">
             <div className="inline-flex items-center gap-[0.45cqw] px-[0.75cqw] py-[0.2cqh] rounded-[0.65cqh] bg-teal-500/20 border border-teal-400/50 text-teal-200 text-[1.4cqh] font-bold uppercase tracking-wider">
               <Anchor className="w-[1.55cqh] h-[1.55cqh]" aria-hidden="true" />
-              <span>Preludio · Porto e Scogliera (facoltativo)</span>
+              <span>Lumenia · Porto e Scogliera (facoltativa)</span>
             </div>
             <h2
               id="preludio-title"
               className="font-display text-[2.85cqh] font-bold text-slate-50 leading-tight"
             >
               {view === 'complete'
-                ? 'Preludio completato'
+                ? 'Lumenia completata'
                 : view === 'entry_test'
                 ? 'Test rapido di ingresso (3 domande)'
                 : `${stage.locationLabel} — ${stage.title}`}
@@ -250,7 +250,7 @@ export const PreludioModal: React.FC<PreludioModalProps> = ({
               type="button"
               data-testid="close-preludio-btn"
               onClick={onClose}
-              aria-label="Chiudi Preludio"
+              aria-label="Chiudi Lumenia"
               className="min-h-[4.2cqh] min-w-[4.2cqh] rounded-[0.8cqh] bg-slate-900/90 hover:bg-slate-800 border border-slate-600 text-slate-200 flex items-center justify-center cursor-pointer"
             >
               <X className="w-[2.0cqh] h-[2.0cqh]" aria-hidden="true" />
@@ -371,7 +371,7 @@ export const PreludioModal: React.FC<PreludioModalProps> = ({
         {view === 'entry_test' && (
           <section data-testid="preludio-entry-test" className="space-y-[0.9cqh]">
             <p className="text-[1.62cqh] text-slate-200">
-              Rispondi correttamente a tutte e tre le domande per saltare il Preludio e ricevere subito il frammento di diario.
+              Rispondi correttamente a tutte e tre le domande per saltare Lumenia e ricevere subito il frammento di diario.
             </p>
 
             {testFeedback && (
@@ -438,7 +438,7 @@ export const PreludioModal: React.FC<PreludioModalProps> = ({
                 onClick={() => setView('story')}
                 className="min-h-[4.4cqh] px-[1.1cqw] rounded-[0.85cqh] bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-100 font-semibold text-[1.58cqh] cursor-pointer"
               >
-                Torna al Preludio guidato
+                Torna a Lumenia guidata
               </button>
               <button
                 type="button"
@@ -461,7 +461,7 @@ export const PreludioModal: React.FC<PreludioModalProps> = ({
                 <span>
                   {skippedByTest
                     ? 'Test superato! Frammento di diario aggiunto.'
-                    : 'Preludio compiuto! Frammento di diario aggiunto.'}
+                    : 'Lumenia compiuta! Frammento di diario aggiunto.'}
                 </span>
               </div>
               <p className="text-[1.65cqh] text-emerald-50/95 leading-snug">

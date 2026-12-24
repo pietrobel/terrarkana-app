@@ -14,6 +14,12 @@ import {
   pickTreeSpeciesForTheme,
 } from './atmosphereAndFoliage.ts';
 import { getPreloadedSpriteImage, preloadSpriteImage } from '../spriteRegistry.ts';
+import {
+  fitSpriteCardToTargetHeight,
+  getCharacterWorldHeight,
+} from '../data/characterHeights.ts';
+
+const ENTRY_ADULT_CHARACTER_HEIGHT = 1.92;
 
 const ORBIT_PERIOD_SECONDS = 60;
 const ORBIT_ANGULAR_SPEED = (Math.PI * 2) / ORBIT_PERIOD_SECONDS;
@@ -50,12 +56,12 @@ function createTwilightSkyTexture(): THREE.CanvasTexture {
   const ctx = canvas.getContext('2d');
   if (ctx) {
     const grad = ctx.createLinearGradient(0, 0, 0, 512);
-    grad.addColorStop(0.0, '#050b1d'); // blu notte intenso in alto
-    grad.addColorStop(0.24, '#0d1736'); // blu notte profondo
-    grad.addColorStop(0.42, '#1f1d4a'); // indaco crepuscolare
-    grad.addColorStop(0.54, '#3a224f'); // viola scuro all'orizzonte
-    grad.addColorStop(0.64, '#241838'); // transizione foschia bassa
-    grad.addColorStop(1.0, '#0c0d1f');
+    grad.addColorStop(0.0, '#1d4675'); // blu cielo dell'alba in alto
+    grad.addColorStop(0.26, '#3d74a8'); // azzurro intermedio
+    grad.addColorStop(0.44, '#7baac9'); // orizzonte morbido
+    grad.addColorStop(0.55, '#d9b58e'); // luce calda dorata intermedia
+    grad.addColorStop(0.66, '#c49e7e'); // foschia bassa ambrata
+    grad.addColorStop(1.0, '#5c7e98');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, 4, 512);
   }
@@ -143,26 +149,26 @@ function buildTowerOfFirstBond(
   group.name = 'entry_tower_first_bond';
 
   const stoneLightMat = new THREE.MeshStandardMaterial({
-    color: 0xb7b2aa,
+    color: 0xe6dfd3,
     map: wallTexLight,
-    roughness: 0.88,
+    roughness: 0.85,
     metalness: 0.04,
   });
   const stoneMidMat = new THREE.MeshStandardMaterial({
-    color: 0x767a8a,
+    color: 0xbcb5a8,
     map: wallTexMid,
-    roughness: 0.9,
+    roughness: 0.88,
     metalness: 0.05,
   });
   const stoneDarkMat = new THREE.MeshStandardMaterial({
-    color: 0x3b4054,
+    color: 0x6f7582,
     map: slabTex,
-    roughness: 0.92,
+    roughness: 0.9,
     metalness: 0.06,
   });
   const slateRoofMat = new THREE.MeshStandardMaterial({
-    color: 0x242c44,
-    roughness: 0.65,
+    color: 0x45607e,
+    roughness: 0.62,
     metalness: 0.14,
     flatShading: true,
   });
@@ -669,8 +675,9 @@ function buildDistantTravelerBillboard(
   const root = new THREE.Group();
   root.position.set(position[0], position[1], position[2]);
 
+  const shadowScale = Math.max(0.42, Math.min(1.25, height / ENTRY_ADULT_CHARACTER_HEIGHT));
   const shadowPad = new THREE.Mesh(
-    new THREE.PlaneGeometry(1.15, 1.15),
+    new THREE.PlaneGeometry(1.15 * shadowScale, 1.15 * shadowScale),
     new THREE.MeshBasicMaterial({
       map: getSoftContactShadowTexture(),
       transparent: true,
@@ -710,12 +717,7 @@ function buildDistantTravelerBillboard(
     spriteTextures.push(tex);
     mat.map = tex;
     mat.needsUpdate = true;
-    const w = img.naturalWidth || img.width;
-    const h = img.naturalHeight || img.height;
-    if (w && h && h > 0) {
-      card.geometry.dispose();
-      card.geometry = new THREE.PlaneGeometry(height * (w / h), height);
-    }
+    fitSpriteCardToTargetHeight(card, img, height);
     card.visible = true;
     onTextureReady();
   };
@@ -779,8 +781,8 @@ export const EntrySceneBackdrop: React.FC = () => {
     host.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x221736);
-    scene.fog = new THREE.FogExp2(0x281b3d, 0.0165);
+    scene.background = new THREE.Color(0x5282ad);
+    scene.fog = new THREE.FogExp2(0x889dad, 0.0135);
 
     const pmremGenerator = new THREE.PMREMGenerator(renderer);
     const envTarget = pmremGenerator.fromScene(new RoomEnvironment(), 0.04);
@@ -802,13 +804,13 @@ export const EntrySceneBackdrop: React.FC = () => {
       'rgba(56, 189, 248, 0)'
     );
 
-    // Reused project procedural textures
-    const waterTex = createNonUniformGroundTexture(0x162f4d, 'entry_twilight_sea', true, maxAnisotropy);
-    const grassTex = createNonUniformGroundTexture(0x283e35, 'entry_twilight_grass', false, maxAnisotropy);
-    const slabTex = createStoneSlabsTexture(0x6d7284, 0x2f3344, 'entry_slabs', 4, maxAnisotropy);
-    const wallTexLight = createNonUniformWallTexture(0xb0aa9f, 'entry_wall_l', 2, 2, maxAnisotropy);
-    const wallTexMid = createNonUniformWallTexture(0x6c7084, 'entry_wall_m', 2, 2, maxAnisotropy);
-    const woodTex = createWoodPlankTexture(0x6f4d32, 'entry_pier_wood', 2, 4, maxAnisotropy);
+    // Reused project procedural textures (balanced dawn palette)
+    const waterTex = createNonUniformGroundTexture(0x19506e, 'entry_dawn_sea', true, maxAnisotropy);
+    const grassTex = createNonUniformGroundTexture(0x34583c, 'entry_dawn_grass', false, maxAnisotropy);
+    const slabTex = createStoneSlabsTexture(0x9b9790, 0x565c66, 'entry_slabs', 4, maxAnisotropy);
+    const wallTexLight = createNonUniformWallTexture(0xccc4b8, 'entry_wall_l', 2, 2, maxAnisotropy);
+    const wallTexMid = createNonUniformWallTexture(0x948d83, 'entry_wall_m', 2, 2, maxAnisotropy);
+    const woodTex = createWoodPlankTexture(0x7c593c, 'entry_pier_wood', 2, 4, maxAnisotropy);
 
     // 1. Twilight Sky Dome
     const skyDome = new THREE.Mesh(
@@ -842,18 +844,18 @@ export const EntrySceneBackdrop: React.FC = () => {
       size: 2.0,
       sizeAttenuation: false,
       transparent: true,
-      opacity: 0.58,
+      opacity: 0.22,
       depthWrite: false,
       fog: false,
     });
     scene.add(new THREE.Points(starGeo, starMat));
 
-    // 2. Lighting rig (cool twilight moon/sky + warm ochre tower lantern)
-    const hemiLight = new THREE.HemisphereLight(0x6d7bc9, 0x261e34, 0.78);
+    // 2. Lighting rig (balanced golden dawn sky + warm sunlit key)
+    const hemiLight = new THREE.HemisphereLight(0xaac8e8, 0x465242, 0.85);
     scene.add(hemiLight);
 
-    const moonKey = new THREE.DirectionalLight(0xaec4ff, 0.72);
-    moonKey.position.set(-22, 26, 18);
+    const moonKey = new THREE.DirectionalLight(0xffe1b5, 1.48);
+    moonKey.position.set(-22, 28, 20);
     moonKey.castShadow = !isSoftwareGl;
     moonKey.shadow.mapSize.width = 1024;
     moonKey.shadow.mapSize.height = 1024;
@@ -867,17 +869,17 @@ export const EntrySceneBackdrop: React.FC = () => {
     moonKey.shadow.normalBias = 0.02;
     scene.add(moonKey);
 
-    const rimLight = new THREE.DirectionalLight(0x7e5a9e, 0.48);
-    rimLight.position.set(24, 10, -28);
+    const rimLight = new THREE.DirectionalLight(0x8ec5ea, 0.58);
+    rimLight.position.set(24, 14, -24);
     scene.add(rimLight);
 
-    // 3. Calm Twilight Water
+    // 3. Calm Dawn Water
     const waterGeo = new THREE.CircleGeometry(105, 64);
     const waterMat = new THREE.MeshStandardMaterial({
-      color: 0x1e3857,
+      color: 0x1c597a,
       map: waterTex,
-      roughness: 0.24,
-      metalness: 0.3,
+      roughness: 0.22,
+      metalness: 0.22,
     });
     const waterMesh = new THREE.Mesh(waterGeo, waterMat);
     waterMesh.rotation.x = -Math.PI / 2;
@@ -887,14 +889,14 @@ export const EntrySceneBackdrop: React.FC = () => {
 
     // 4. Coastal Rocky Island Shelf & Landing
     const rockDarkMat = new THREE.MeshStandardMaterial({
-      color: 0x333748,
-      roughness: 0.94,
+      color: 0x57565a,
+      roughness: 0.92,
       flatShading: true,
     });
     const grassMat = new THREE.MeshStandardMaterial({
-      color: 0x324d40,
+      color: 0x3a6140,
       map: grassTex,
-      roughness: 0.95,
+      roughness: 0.93,
       flatShading: true,
     });
     const islandRock = new THREE.Mesh(
@@ -917,9 +919,9 @@ export const EntrySceneBackdrop: React.FC = () => {
 
     // Small coastal stone quay connecting pier to stone trail
     const stoneLandingMat = new THREE.MeshStandardMaterial({
-      color: 0x767a8a,
+      color: 0x9b9790,
       map: slabTex,
-      roughness: 0.88,
+      roughness: 0.86,
     });
     const quayLanding = new THREE.Mesh(new THREE.BoxGeometry(5.8, 0.42, 3.6), stoneLandingMat);
     quayLanding.position.set(0, 0.26, 8.7);
@@ -986,7 +988,7 @@ export const EntrySceneBackdrop: React.FC = () => {
     scene.add(pier.group);
 
     // 8. Low-poly trees around the island ridge (existing organic builder)
-    const treePalette = createTreeMaterialPalette(0x2d4e42);
+    const treePalette = createTreeMaterialPalette(0x356140);
     const treeSpots: Array<[number, number, number]> = [
       [-6.8, 0.4, 2.2],
       [-8.2, 0.36, -1.8],
@@ -1001,21 +1003,21 @@ export const EntrySceneBackdrop: React.FC = () => {
     ];
     treeSpots.forEach(([tx, ty, tz], idx) => {
       const species = pickTreeSpeciesForTheme('forest_grove', idx);
-      const tree = buildOrganicTree(species, `entry_tree_${idx}`, 0x2d4e42, treePalette);
+      const tree = buildOrganicTree(species, `entry_tree_${idx}`, 0x356140, treePalette);
       tree.position.set(tx, ty, tz);
       tree.scale.multiplyScalar(0.88 + rng() * 0.24);
       scene.add(tree);
     });
 
-    // 9. Distant Low-Poly Hills fading into the violet horizon fog
+    // 9. Distant Low-Poly Hills fading into the dawn horizon fog
     const hillMatNear = new THREE.MeshStandardMaterial({
-      color: 0x2c2444,
-      roughness: 0.96,
+      color: 0x3e585f,
+      roughness: 0.94,
       flatShading: true,
     });
     const hillMatFar = new THREE.MeshStandardMaterial({
-      color: 0x35254b,
-      roughness: 0.98,
+      color: 0x557389,
+      roughness: 0.96,
       flatShading: true,
     });
     for (let i = 0; i < 12; i++) {
@@ -1053,22 +1055,22 @@ export const EntrySceneBackdrop: React.FC = () => {
     const characterSpecs: Array<{
       spritePath: string;
       position: [number, number, number];
-      height: number;
       phase: number;
     }> = [
-      { spritePath: 'assets/sprites/nira.png', position: [-1.35, 0.47, 8.9], height: 1.86, phase: 0.0 },
-      { spritePath: 'assets/sprites/aren.png', position: [-2.35, 0.47, 8.2], height: 1.92, phase: 0.7 },
-      { spritePath: 'assets/sprites/timo.png', position: [1.35, 0.47, 8.6], height: 1.76, phase: 1.2 },
-      { spritePath: 'assets/sprites/donna_laodice.png', position: [-2.95, 0.44, 6.0], height: 1.88, phase: 1.9 },
-      { spritePath: 'assets/sprites/eldrin.png', position: [2.35, 0.44, 3.35], height: 1.96, phase: 2.5 },
-      { spritePath: 'assets/sprites/ermete.png', position: [-0.58, 0.56, 14.35], height: 1.92, phase: 3.1 },
-      { spritePath: 'assets/sprites/tessa.png', position: [0.78, 0.56, 12.55], height: 1.86, phase: 3.8 },
+      { spritePath: 'assets/sprites/nira.png', position: [-1.35, 0.47, 8.9], phase: 0.0 },
+      { spritePath: 'assets/sprites/aren.png', position: [-2.35, 0.47, 8.2], phase: 0.7 },
+      { spritePath: 'assets/sprites/timo.png', position: [1.35, 0.47, 8.6], phase: 1.2 },
+      { spritePath: 'assets/sprites/donna_laodice.png', position: [-2.95, 0.44, 6.0], phase: 1.9 },
+      { spritePath: 'assets/sprites/eldrin.png', position: [2.35, 0.44, 3.35], phase: 2.5 },
+      { spritePath: 'assets/sprites/ermete.png', position: [-0.58, 0.56, 14.35], phase: 3.1 },
+      { spritePath: 'assets/sprites/tessa.png', position: [0.78, 0.56, 12.55], phase: 3.8 },
     ];
     const characterNodes = characterSpecs.map((spec) => {
+      const targetHeight = getCharacterWorldHeight(spec.spritePath, ENTRY_ADULT_CHARACTER_HEIGHT);
       const node = buildDistantTravelerBillboard(
         spec.spritePath,
         spec.position,
-        spec.height,
+        targetHeight,
         spriteTextures,
         disposedRef,
         () => {

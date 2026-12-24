@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { ChevronRight } from 'lucide-react';
 import { ExitStyleIcon } from '../components/ExitStyleIcon.tsx';
 import {
   ExitStyle,
@@ -11,7 +10,8 @@ import {
   Vec3Tuple,
   ViewpointData,
 } from '../types.ts';
-import { formatExitDestinationLabel, getObjectState } from '../data/places.ts';
+import { formatExitDestinationLabel, getObjectState, isReturnExit } from '../data/places.ts';
+import { COMPASS_LABELS_IT, PANORAMA_CENTER } from '../data/panorama360.ts';
 import {
   AnimatedDecorHandles,
   buildDecorativeAnimations,
@@ -34,6 +34,7 @@ import {
   getAvailableSpritesSet,
   isSpriteManifestSettled,
 } from '../spriteRegistry.ts';
+import { ensureModelManifestLoaded, isModelManifestSettled } from '../modelRegistry.ts';
 import { InWorldControlDef, InWorldGamePayload } from './inWorldGameData.ts';
 import { buildInWorldGameSurface, BuiltInWorldGameSurface } from './inWorldGameSurface.ts';
 
@@ -43,9 +44,19 @@ interface ProjectedExitMarker {
   id: string;
   name: string;
   style: ExitStyle;
+  isReturn: boolean;
+  isLocked: boolean;
   xPct: number;
   yPct: number;
   isPlacePortal: boolean;
+}
+
+interface ProjectedObjectMarker {
+  id: string;
+  name: string;
+  xPct: number;
+  topYPct: number;
+  isSolved: boolean;
 }
 
 interface ProjectedTargetCoord {
@@ -65,6 +76,7 @@ interface ProjectedObjectBox {
 
 interface ProjectedOverlaySnapshot {
   exitMarkers: ProjectedExitMarker[];
+  objectMarkers: ProjectedObjectMarker[];
   targetsById: Record<string, ProjectedTargetCoord>;
   objectBoxes: ProjectedObjectBox[];
 }
@@ -87,6 +99,8 @@ export interface TerrarkanaSceneViewProps {
   lookAtExitTarget?: { exitId: string; position: Vec3Tuple; nonce: number } | null;
   focusedObject?: SceneObjectData | null;
   solvedObjectIds?: string[];
+  lockedExitIds?: string[];
+  previousViewpointTarget?: { placeId: string; viewpointId: string } | null;
   inWorldPayload?: InWorldGamePayload | null;
   onInWorldControl?: (controlId: string) => void;
   isPlaceCompleted?: boolean;
@@ -117,6 +131,36 @@ const _lookCurrent = new THREE.Vector3();
 const _projVec = new THREE.Vector3();
 const _topProjVec = new THREE.Vector3();
 const _worldPos = new THREE.Vector3();
+
+const PANO_MIN_PITCH = THREE.MathUtils.degToRad(-18);
+const PANO_MAX_PITCH = THREE.MathUtils.degToRad(32);
+const PANO_DEFAULT_PITCH = THREE.MathUtils.degToRad(-4);
+const PANO_LOOK_DIST = 6.0;
+const PANO_DRAG_THRESHOLD_PX = 12;
+const PANO_TOUCH_DRAG_THRESHOLD_PX = 16;
+
+function normalizeYawRad(rad: number): number {
+  let r = rad % (Math.PI * 2);
+  if (r > Math.PI) r -= Math.PI * 2;
+  if (r < -Math.PI) r += Math.PI * 2;
+  return r;
+}
+
+function shortestYawDeltaRad(fromRad: number, toRad: number): number {
+  return normalizeYawRad(toRad - fromRad);
+}
+
+function yawFromDirection(dx: number, dz: number): number {
+  return normalizeYawRad(Math.atan2(dx, -dz));
+}
+
+function pitchFromDelta(dy: number, horizDist: number): number {
+  return THREE.MathUtils.clamp(
+    Math.atan2(dy, Math.max(0.001, horizDist)),
+    PANO_MIN_PITCH,
+    PANO_MAX_PITCH
+  );
+}
 
 function detectSoftwareGl(gl: WebGLRenderingContext | WebGL2RenderingContext | null): boolean {
   if (!gl) return true;
@@ -150,6 +194,8 @@ export const TerrarkanaSceneView: React.FC<TerrarkanaSceneViewProps> = ({
   lookAtExitTarget = null,
   focusedObject = null,
   solvedObjectIds = [],
+  lockedExitIds = [],
+  previousViewpointTarget = null,
   inWorldPayload = null,
   onInWorldControl,
   isPlaceCompleted = false,
@@ -162,6 +208,7 @@ export const TerrarkanaSceneView: React.FC<TerrarkanaSceneViewProps> = ({
   const [touchPreviewExitId, setTouchPreviewExitId] = useState<string | null>(null);
   const [overlaySnapshot, setOverlaySnapshot] = useState<ProjectedOverlaySnapshot>({
     exitMarkers: [],
+    objectMarkers: [],
     targetsById: {},
     objectBoxes: [],
   });
@@ -177,6 +224,10 @@ export const TerrarkanaSceneView: React.FC<TerrarkanaSceneViewProps> = ({
   const collectedRef = useRef(collectedObjectIds);
   const statesRef = useRef(objectStates);
   const solvedObjectIdsRef = useRef<string[]>(solvedObjectIds);
+  const lockedExitIdsRef = useRef<string[]>(lockedExitIds);
+  const previousViewpointTargetRef = useRef<{ placeId: string; viewpointId: string } | null>(
+    previousViewpointTarget
+  );
   const inWorldPayloadRef = useRef<InWorldGamePayload | null>(inWorldPayload);
   const animationsEnabledRef = useRef(animationsEnabled);
   const viewpointExitPosRef = useRef<Vec3Tuple | null>(viewpointExitPos);
@@ -185,6 +236,8 @@ export const TerrarkanaSceneView: React.FC<TerrarkanaSceneViewProps> = ({
   const completionEffectLabelRef = useRef<string>(completionEffectLabel);
   const touchPreviewExitIdRef = useRef<string | null>(null);
   const suppressNextExitNavRef = useRef<string | null>(null);
+  const exitBtnDownRef = useRef<{ id: string; x: number; y: number } | null>(null);
+  const lastExitActivateRef = useRef<{ id: string; ts: number }>({ id: '', ts: 0 });
 
   placeRef.current = place;
   onSelectObjectRef.current = onSelectObject;
@@ -194,6 +247,8 @@ export const TerrarkanaSceneView: React.FC<TerrarkanaSceneViewProps> = ({
   collectedRef.current = collectedObjectIds;
   statesRef.current = objectStates;
   solvedObjectIdsRef.current = solvedObjectIds;
+  lockedExitIdsRef.current = lockedExitIds;
+  previousViewpointTargetRef.current = previousViewpointTarget;
   inWorldPayloadRef.current = inWorldPayload;
   animationsEnabledRef.current = animationsEnabled;
   viewpointExitPosRef.current = viewpointExitPos;
@@ -216,6 +271,7 @@ export const TerrarkanaSceneView: React.FC<TerrarkanaSceneViewProps> = ({
     lookAtExit: (vp: ViewpointData, exitPos: Vec3Tuple) => void;
     hoverTargetById: (id: string | null) => void;
     activateExitById: (id: string) => void;
+    selectObject: (obj: SceneObjectData) => void;
     setAnimationsActive: (enabled: boolean) => void;
     syncInteractiveContent: (
       pl: PlaceData,
@@ -237,10 +293,35 @@ export const TerrarkanaSceneView: React.FC<TerrarkanaSceneViewProps> = ({
     let needsRender = true;
     let animStartMs = 0;
     let animActive = false;
+    let animMode: 'camera_move' | 'yaw_pitch' = 'yaw_pitch';
     let animHasVia = false;
     let animDurationMs = 500;
     let animTargetKey = `${placeRef.current.id}:${viewpointRef.current.id}`;
-    const TRANSITION_DURATION_MS = 500;
+    let animOnComplete: (() => void) | null = null;
+    const TRANSITION_DURATION_MS = 460;
+
+    // Stato camera panoramica 360° fissa al centro
+    const centerPos = new THREE.Vector3(PANORAMA_CENTER[0], PANORAMA_CENTER[1], PANORAMA_CENTER[2]);
+    let panoYaw = 0; // rad: 0 = Nord (-Z), +PI/2 = Est (+X), PI = Sud (+Z), -PI/2 = Ovest (-X)
+    let panoPitch = PANO_DEFAULT_PITCH;
+    let yawFrom = 0;
+    let yawTo = 0;
+    let pitchFrom = PANO_DEFAULT_PITCH;
+    let pitchTo = PANO_DEFAULT_PITCH;
+
+    const applyPanoramaCamera = () => {
+      camera.position.copy(centerPos);
+      const cosP = Math.cos(panoPitch);
+      const dirX = Math.sin(panoYaw) * cosP;
+      const dirY = Math.sin(panoPitch);
+      const dirZ = -Math.cos(panoYaw) * cosP;
+      _lookCurrent.set(
+        centerPos.x + dirX * PANO_LOOK_DIST,
+        centerPos.y + dirY * PANO_LOOK_DIST,
+        centerPos.z + dirZ * PANO_LOOK_DIST
+      );
+      camera.lookAt(_lookCurrent);
+    };
 
     const probeCanvas = document.createElement('canvas');
     const probeGl = probeCanvas.getContext('webgl2') || probeCanvas.getContext('webgl');
@@ -263,7 +344,8 @@ export const TerrarkanaSceneView: React.FC<TerrarkanaSceneViewProps> = ({
     host.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(48, 16 / 9, 0.1, 160);
+    const camera = new THREE.PerspectiveCamera(56, 16 / 9, 0.1, 160);
+    applyPanoramaCamera();
 
     const pmremGenerator = new THREE.PMREMGenerator(renderer);
     const roomEnv = new RoomEnvironment();
@@ -304,6 +386,12 @@ export const TerrarkanaSceneView: React.FC<TerrarkanaSceneViewProps> = ({
     let currentKeyLight: THREE.DirectionalLight | null = null;
     let currentDecorController: AnimatedDecorHandles | null = null;
     let currentInWorldSurface: BuiltInWorldGameSurface | null = null;
+    let drawbridgePivot: THREE.Object3D | null = null;
+    let drawbridgeAnimActive = false;
+    let drawbridgeAnimStartMs = 0;
+    let drawbridgeFromRot = 0;
+    let drawbridgeTargetRot = 0;
+    const DRAWBRIDGE_ANIM_DURATION_MS = 1600;
     let lastShellViewpointKey = '';
     let propExtraMeshes: THREE.Object3D[] = [];
     let foregroundExtraMeshes: THREE.Object3D[] = [];
@@ -356,6 +444,7 @@ export const TerrarkanaSceneView: React.FC<TerrarkanaSceneViewProps> = ({
       target.traverse((child) => {
         const mesh = child as THREE.Mesh;
         if (mesh.isMesh) {
+          if (mesh.userData?.sharedModelResource) return;
           mesh.geometry.dispose();
           const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
           for (const mat of mats) {
@@ -437,6 +526,7 @@ export const TerrarkanaSceneView: React.FC<TerrarkanaSceneViewProps> = ({
       if (disposed) return;
       camera.updateMatrixWorld();
       const exitMarkers: ProjectedExitMarker[] = [];
+      const objectMarkers: ProjectedObjectMarker[] = [];
       const targetsById: Record<string, ProjectedTargetCoord> = {};
       const objectBoxes: ProjectedObjectBox[] = [];
 
@@ -451,7 +541,17 @@ export const TerrarkanaSceneView: React.FC<TerrarkanaSceneViewProps> = ({
         targetsById[reg.metadata.id] = { xPct, yPct, topYPct, inFront };
 
         if (reg.metadata.kind === 'exit') {
-          if (inFront && xPct >= 3 && xPct <= 97 && yPct >= 9 && yPct <= 91) {
+          if (inFront && xPct >= 2 && xPct <= 98 && yPct >= 9 && yPct <= 94) {
+            const matchedExit = viewpointRef.current.exits.find((e) => e.id === reg.metadata.id);
+            const isReturn = matchedExit
+              ? isReturnExit(
+                  matchedExit,
+                  placeRef.current.id,
+                  viewpointRef.current.id,
+                  placeRef.current.initialViewpointId,
+                  previousViewpointTargetRef.current
+                )
+              : false;
             exitMarkers.push({
               id: reg.metadata.id,
               name: formatExitDestinationLabel({
@@ -459,6 +559,8 @@ export const TerrarkanaSceneView: React.FC<TerrarkanaSceneViewProps> = ({
                 style: reg.metadata.exitStyle ?? 'path',
               }),
               style: reg.metadata.exitStyle ?? 'path',
+              isReturn,
+              isLocked: lockedExitIdsRef.current.includes(reg.metadata.id),
               xPct,
               yPct,
               isPlacePortal: Boolean(reg.metadata.targetPlaceId),
@@ -472,12 +574,26 @@ export const TerrarkanaSceneView: React.FC<TerrarkanaSceneViewProps> = ({
             top: Math.min(topYPct - 1.5, yPct - 8.5),
             bottom: Math.max(yPct + 6.5, topYPct + 4),
           });
+          if (xPct >= 3 && xPct <= 97) {
+            const markerTop = Math.max(10.5, Math.min(86, topYPct - 2.2));
+            objectMarkers.push({
+              id: reg.metadata.id,
+              name: reg.metadata.name,
+              xPct,
+              topYPct: markerTop,
+              isSolved: solvedObjectIdsRef.current.includes(reg.metadata.id),
+            });
+          }
         }
       }
 
       const nextHash =
         exitMarkers
-          .map((m) => `${m.id}:${m.xPct.toFixed(1)},${m.yPct.toFixed(1)}`)
+          .map((m) => `${m.id}:${m.xPct.toFixed(1)},${m.yPct.toFixed(1)},${m.isReturn ? 'R' : 'F'}${m.isLocked ? 'L' : 'U'}`)
+          .join('|') +
+        '#' +
+        objectMarkers
+          .map((m) => `${m.id}:${m.xPct.toFixed(1)},${m.topYPct.toFixed(1)},${m.isSolved ? 1 : 0}`)
           .join('|') +
         '#' +
         objectBoxes
@@ -490,7 +606,7 @@ export const TerrarkanaSceneView: React.FC<TerrarkanaSceneViewProps> = ({
 
       if (nextHash !== lastOverlayHash) {
         lastOverlayHash = nextHash;
-        setOverlaySnapshot({ exitMarkers, targetsById, objectBoxes });
+        setOverlaySnapshot({ exitMarkers, objectMarkers, targetsById, objectBoxes });
       }
     };
 
@@ -510,7 +626,7 @@ export const TerrarkanaSceneView: React.FC<TerrarkanaSceneViewProps> = ({
 
     const scheduleNextFrame = () => {
       if (disposed) return;
-      if (animActive) {
+      if (animActive || drawbridgeAnimActive) {
         if (isSoftwareGl) {
           if (paceTimeoutId === null) {
             waitSoftwareGpuIdle(() => {
@@ -555,35 +671,45 @@ export const TerrarkanaSceneView: React.FC<TerrarkanaSceneViewProps> = ({
         const rawT = Math.min(1, elapsed / animDurationMs);
         const eased = rawT * rawT * (3 - 2 * rawT);
 
-        if (animHasVia) {
-          const inv = 1 - eased;
-          camera.position.set(
-            inv * inv * _camFromPos.x +
-              2 * inv * eased * _camViaPos.x +
-              eased * eased * _camToPos.x,
-            inv * inv * _camFromPos.y +
-              2 * inv * eased * _camViaPos.y +
-              eased * eased * _camToPos.y,
-            inv * inv * _camFromPos.z +
-              2 * inv * eased * _camViaPos.z +
-              eased * eased * _camToPos.z
+        if (animMode === 'yaw_pitch') {
+          panoYaw = normalizeYawRad(yawFrom + shortestYawDeltaRad(yawFrom, yawTo) * eased);
+          panoPitch = THREE.MathUtils.clamp(
+            pitchFrom + (pitchTo - pitchFrom) * eased,
+            PANO_MIN_PITCH,
+            PANO_MAX_PITCH
           );
-          _lookCurrent.set(
-            inv * inv * _lookFrom.x +
-              2 * inv * eased * _lookVia.x +
-              eased * eased * _lookTo.x,
-            inv * inv * _lookFrom.y +
-              2 * inv * eased * _lookVia.y +
-              eased * eased * _lookTo.y,
-            inv * inv * _lookFrom.z +
-              2 * inv * eased * _lookVia.z +
-              eased * eased * _lookTo.z
-          );
+          applyPanoramaCamera();
         } else {
-          camera.position.lerpVectors(_camFromPos, _camToPos, eased);
-          _lookCurrent.lerpVectors(_lookFrom, _lookTo, eased);
+          if (animHasVia) {
+            const inv = 1 - eased;
+            camera.position.set(
+              inv * inv * _camFromPos.x +
+                2 * inv * eased * _camViaPos.x +
+                eased * eased * _camToPos.x,
+              inv * inv * _camFromPos.y +
+                2 * inv * eased * _camViaPos.y +
+                eased * eased * _camToPos.y,
+              inv * inv * _camFromPos.z +
+                2 * inv * eased * _camViaPos.z +
+                eased * eased * _camToPos.z
+            );
+            _lookCurrent.set(
+              inv * inv * _lookFrom.x +
+                2 * inv * eased * _lookVia.x +
+                eased * eased * _lookTo.x,
+              inv * inv * _lookFrom.y +
+                2 * inv * eased * _lookVia.y +
+                eased * eased * _lookTo.y,
+              inv * inv * _lookFrom.z +
+                2 * inv * eased * _lookVia.z +
+                eased * eased * _lookTo.z
+            );
+          } else {
+            camera.position.lerpVectors(_camFromPos, _camToPos, eased);
+            _lookCurrent.lerpVectors(_lookFrom, _lookTo, eased);
+          }
+          camera.lookAt(_lookCurrent);
         }
-        camera.lookAt(_lookCurrent);
         updateBillboards();
         syncProjectedOverlays();
         needsRender = true;
@@ -591,9 +717,25 @@ export const TerrarkanaSceneView: React.FC<TerrarkanaSceneViewProps> = ({
         if (rawT >= 1) {
           animActive = false;
           animHasVia = false;
+          const finishCb = animOnComplete;
+          animOnComplete = null;
           setSettledViewpointKey(animTargetKey);
           setIsTransitioning(false);
           syncProjectedOverlays();
+          if (finishCb) {
+            finishCb();
+          }
+        }
+      }
+
+      if (drawbridgeAnimActive && drawbridgePivot) {
+        const dtBridge = Math.min(1, (now - drawbridgeAnimStartMs) / DRAWBRIDGE_ANIM_DURATION_MS);
+        const easedBridge = dtBridge * dtBridge * (3 - 2 * dtBridge);
+        drawbridgePivot.rotation.x =
+          drawbridgeFromRot + (drawbridgeTargetRot - drawbridgeFromRot) * easedBridge;
+        needsRender = true;
+        if (dtBridge >= 1) {
+          drawbridgeAnimActive = false;
         }
       }
 
@@ -637,7 +779,7 @@ export const TerrarkanaSceneView: React.FC<TerrarkanaSceneViewProps> = ({
           ? `${pl.id}:dock`
           : `${pl.id}:main`;
       if (lastShellViewpointKey !== nextShellVariant) {
-        buildStaticPlaceShell(pl, vp.id, isPlaceCompletedRef.current);
+        buildStaticPlaceShell(pl, vp.id, isPlaceCompletedRef.current, vp.exits);
       }
 
       if (currentShell) {
@@ -736,17 +878,79 @@ export const TerrarkanaSceneView: React.FC<TerrarkanaSceneViewProps> = ({
       requestRender();
     };
 
+    const startYawPitchAnim = (
+      targetYaw: number,
+      targetPitch: number,
+      durationMs: number,
+      onDone?: () => void
+    ) => {
+      yawFrom = panoYaw;
+      yawTo = normalizeYawRad(targetYaw);
+      pitchFrom = panoPitch;
+      pitchTo = THREE.MathUtils.clamp(targetPitch, PANO_MIN_PITCH, PANO_MAX_PITCH);
+      animMode = 'yaw_pitch';
+      animHasVia = false;
+      animDurationMs = durationMs;
+      animStartMs = performance.now();
+      animOnComplete = onDone ?? null;
+      animActive = true;
+      setIsTransitioning(true);
+      requestRender();
+    };
+
+    const rotateAndSelectObject = (obj: SceneObjectData) => {
+      const dx = obj.position[0] - centerPos.x;
+      const dz = obj.position[2] - centerPos.z;
+      const targetYaw = yawFromDirection(dx, dz);
+      const yawDiffDeg = THREE.MathUtils.radToDeg(Math.abs(shortestYawDeltaRad(panoYaw, targetYaw)));
+      const targetPitch = pitchFromDelta(
+        (obj.kind === 'sprite_character' ? 1.35 : 1.25) - centerPos.y,
+        Math.hypot(dx, dz)
+      );
+      if (yawDiffDeg > 14) {
+        setHoveredTarget(null);
+        applyHoverVisual(null);
+        startYawPitchAnim(targetYaw, targetPitch, 320, () => {
+          onSelectObjectRef.current(obj);
+        });
+      } else {
+        onSelectObjectRef.current(obj);
+      }
+    };
+
     const transitionTo = (
       pl: PlaceData,
       vp: ViewpointData,
       animate: boolean,
-      viaExitPos?: Vec3Tuple | null
+      _viaExitPos?: Vec3Tuple | null
     ) => {
       animTargetKey = `${pl.id}:${vp.id}`;
+      animOnComplete = null;
+      const cPos = vp.center ?? pl.ringCenter ?? PANORAMA_CENTER;
+      centerPos.set(cPos[0], cPos[1], cPos[2]);
+
+      // Se si arriva da un altro luogo, orienta la camera lontano dall'uscita di ritorno
+      let initialYaw = yawFromDirection(
+        vp.cameraLookAt[0] - centerPos.x,
+        vp.cameraLookAt[2] - centerPos.z
+      );
+      const prev = previousViewpointTargetRef.current;
+      if (prev && prev.placeId !== pl.id) {
+        const retExit = vp.exits.find((ex) => ex.targetPlaceId === prev.placeId);
+        if (retExit) {
+          const retYaw = yawFromDirection(
+            retExit.position[0] - centerPos.x,
+            retExit.position[2] - centerPos.z
+          );
+          initialYaw = normalizeYawRad(retYaw + Math.PI);
+        }
+      }
+      const initialPitch = PANO_DEFAULT_PITCH;
+
       if (!animate) {
-        camera.position.set(vp.cameraPosition[0], vp.cameraPosition[1], vp.cameraPosition[2]);
-        _lookCurrent.set(vp.cameraLookAt[0], vp.cameraLookAt[1], vp.cameraLookAt[2]);
-        camera.lookAt(_lookCurrent);
+        panoYaw = initialYaw;
+        panoPitch = initialPitch;
+        applyPanoramaCamera();
         updateBillboards();
         syncProjectedOverlays();
         animActive = false;
@@ -757,43 +961,12 @@ export const TerrarkanaSceneView: React.FC<TerrarkanaSceneViewProps> = ({
         return;
       }
 
-      _camFromPos.copy(camera.position);
-      _camToPos.set(vp.cameraPosition[0], vp.cameraPosition[1], vp.cameraPosition[2]);
-      _lookFrom.copy(_lookCurrent);
-      _lookTo.set(vp.cameraLookAt[0], vp.cameraLookAt[1], vp.cameraLookAt[2]);
-      if (viaExitPos) {
-        _camViaPos.set(
-          (_camFromPos.x + viaExitPos[0] * 1.15) * 0.5,
-          Math.max(2.1, viaExitPos[1] + 2.0),
-          (_camFromPos.z + viaExitPos[2] * 1.15) * 0.5
-        );
-        _lookVia.set(viaExitPos[0], viaExitPos[1] + 1.25, viaExitPos[2]);
-        animHasVia = true;
-      } else {
-        animHasVia = false;
-      }
-      animDurationMs = TRANSITION_DURATION_MS;
-      animStartMs = performance.now();
-      animActive = true;
-      setIsTransitioning(true);
-      requestRender();
+      startYawPitchAnim(initialYaw, initialPitch, TRANSITION_DURATION_MS);
     };
 
     const approachExit = (exitPos: Vec3Tuple) => {
-      _camFromPos.copy(camera.position);
-      _camToPos.set(
-        camera.position.x + (exitPos[0] - camera.position.x) * 0.58,
-        Math.max(1.85, exitPos[1] + 1.85),
-        camera.position.z + (exitPos[2] - camera.position.z) * 0.58
-      );
-      _lookFrom.copy(_lookCurrent);
-      _lookTo.set(exitPos[0], exitPos[1] + 1.25, exitPos[2]);
-      animHasVia = false;
-      animDurationMs = 260;
-      animStartMs = performance.now();
-      animActive = true;
-      setIsTransitioning(true);
-      requestRender();
+      const targetYaw = yawFromDirection(exitPos[0] - centerPos.x, exitPos[2] - centerPos.z);
+      startYawPitchAnim(targetYaw, PANO_DEFAULT_PITCH, 260);
     };
 
     let currentHoveredId: string | null = null;
@@ -822,43 +995,30 @@ export const TerrarkanaSceneView: React.FC<TerrarkanaSceneViewProps> = ({
         });
       }
 
-      renderer.domElement.style.cursor = hoverId ? 'pointer' : 'default';
+      renderer.domElement.style.cursor = hoverId ? 'pointer' : 'grab';
       requestRender();
     };
 
     const lookAtExit = (vp: ViewpointData, exitPos: Vec3Tuple) => {
-      const dx = vp.cameraPosition[0] - exitPos[0];
-      const dz = vp.cameraPosition[2] - exitPos[2];
-      const dist = Math.hypot(dx, dz) || 1;
-      const desiredDist = Math.max(5.8, Math.min(dist, 9.2));
-      const idealCamX = exitPos[0] + (dx / dist) * desiredDist;
-      const idealCamZ = exitPos[2] + (dz / dist) * desiredDist;
-      const idealCamY = Math.max(2.6, Math.min(4.2, vp.cameraPosition[1]));
-
-      _camFromPos.copy(camera.position);
-      _camToPos.set(idealCamX, idealCamY, idealCamZ);
-      _lookFrom.copy(_lookCurrent);
-      _lookTo.set(exitPos[0], exitPos[1] + 1.15, exitPos[2]);
-      animHasVia = false;
-      animDurationMs = 460;
+      const dx = exitPos[0] - centerPos.x;
+      const dz = exitPos[2] - centerPos.z;
+      const targetYaw = yawFromDirection(dx, dz);
+      const targetPitch = pitchFromDelta(1.3 - centerPos.y, Math.hypot(dx, dz));
       animTargetKey = `${placeRef.current.id}:${vp.id}`;
-      animStartMs = performance.now();
-      animActive = true;
-      setIsTransitioning(true);
       touchPreviewExitIdRef.current = null;
       setTouchPreviewExitId(null);
       applyHoverVisual(null);
       setHoveredTarget(null);
-      requestRender();
+      startYawPitchAnim(targetYaw, targetPitch, 420);
     };
 
-    const computeSurfacePose = (vp: ViewpointData, obj: SceneObjectData) => {
+    const computeSurfacePose = (_vp: ViewpointData, obj: SceneObjectData) => {
       const objX = obj.position[0];
       const objY = obj.position[1];
       const objZ = obj.position[2];
       const anchorY = obj.meshVariant === 'pickup_item' ? 1.15 : 1.62;
-      let dx = vp.cameraPosition[0] - objX;
-      let dz = vp.cameraPosition[2] - objZ;
+      let dx = centerPos.x - objX;
+      let dz = centerPos.z - objZ;
       const horizLen = Math.hypot(dx, dz) || 1;
       dx /= horizLen;
       dz /= horizLen;
@@ -904,19 +1064,31 @@ export const TerrarkanaSceneView: React.FC<TerrarkanaSceneViewProps> = ({
     };
 
     const focusOnObject = (vp: ViewpointData, obj: SceneObjectData | null) => {
+      animOnComplete = null;
       _camFromPos.copy(camera.position);
       _lookFrom.copy(_lookCurrent);
+      animMode = 'camera_move';
       animHasVia = false;
       animDurationMs = TRANSITION_DURATION_MS;
       animTargetKey = `${placeRef.current.id}:${vp.id}`;
 
       if (obj) {
+        // Aggiorna yaw/pitch di riferimento così al ritorno restiamo orientati sull'oggetto
+        const dx = obj.position[0] - centerPos.x;
+        const dz = obj.position[2] - centerPos.z;
+        panoYaw = yawFromDirection(dx, dz);
+        panoPitch = pitchFromDelta(1.4 - centerPos.y, Math.hypot(dx, dz));
         const pose = computeSurfacePose(vp, obj);
         _camToPos.copy(pose.camPos);
         _lookTo.copy(pose.lookPos);
       } else {
-        _camToPos.set(vp.cameraPosition[0], vp.cameraPosition[1], vp.cameraPosition[2]);
-        _lookTo.set(vp.cameraLookAt[0], vp.cameraLookAt[1], vp.cameraLookAt[2]);
+        _camToPos.copy(centerPos);
+        const cosP = Math.cos(panoPitch);
+        _lookTo.set(
+          centerPos.x + Math.sin(panoYaw) * cosP * PANO_LOOK_DIST,
+          centerPos.y + Math.sin(panoPitch) * PANO_LOOK_DIST,
+          centerPos.z - Math.cos(panoYaw) * cosP * PANO_LOOK_DIST
+        );
       }
 
       animStartMs = performance.now();
@@ -927,7 +1099,12 @@ export const TerrarkanaSceneView: React.FC<TerrarkanaSceneViewProps> = ({
       requestRender();
     };
 
-    const buildStaticPlaceShell = (pl: PlaceData, vpId: string, completed: boolean) => {
+    const buildStaticPlaceShell = (
+      pl: PlaceData,
+      vpId: string,
+      completed: boolean,
+      exits: ViewpointData['exits'] = []
+    ) => {
       disposeGroupResources(placeStaticGroup);
       lastShellViewpointKey =
         pl.id === 'sanctuarium_numerorum' && vpId === 'vp_molo_sanctuarium'
@@ -945,8 +1122,17 @@ export const TerrarkanaSceneView: React.FC<TerrarkanaSceneViewProps> = ({
         viewpointId: vpId,
         maxAnisotropy,
         isCompleted: completed,
+        exits,
       });
       currentShell = shell;
+      drawbridgePivot = (shell.group.userData.drawbridgePivot as THREE.Object3D | undefined) ?? null;
+      if (drawbridgePivot) {
+        const found = shell.group.getObjectByName('ponte_levatoio_pivot');
+        if (found) drawbridgePivot = found;
+      } else {
+        drawbridgePivot = shell.group.getObjectByName('ponte_levatoio_pivot') ?? null;
+      }
+      drawbridgeAnimActive = false;
       scene.background = new THREE.Color(shell.skyColor);
       scene.fog = new THREE.FogExp2(shell.fogColor, shell.fogDensity);
       placeStaticGroup.add(shell.group);
@@ -997,7 +1183,16 @@ export const TerrarkanaSceneView: React.FC<TerrarkanaSceneViewProps> = ({
     };
 
     const refreshCompletionVisuals = (pl: PlaceData, vp: ViewpointData, completed: boolean) => {
-      buildStaticPlaceShell(pl, vp.id, completed);
+      const hadPivot = Boolean(drawbridgePivot);
+      const prevRot = drawbridgePivot ? drawbridgePivot.rotation.x : completed ? 0 : 1.05;
+      buildStaticPlaceShell(pl, vp.id, completed, vp.exits);
+      if (completed && pl.id === 'ponte_multipli' && drawbridgePivot && hadPivot && prevRot > 0.05) {
+        drawbridgeFromRot = prevRot;
+        drawbridgeTargetRot = 0;
+        drawbridgePivot.rotation.x = prevRot;
+        drawbridgeAnimStartMs = performance.now();
+        drawbridgeAnimActive = true;
+      }
       requestRender();
     };
 
@@ -1018,7 +1213,7 @@ export const TerrarkanaSceneView: React.FC<TerrarkanaSceneViewProps> = ({
       foregroundExtraMeshes = [];
       disposeInWorldSurface();
 
-      buildStaticPlaceShell(pl, vp.id, isPlaceCompletedRef.current);
+      buildStaticPlaceShell(pl, vp.id, isPlaceCompletedRef.current, vp.exits);
       syncInteractiveContent(pl, vp, collectedIds, states, solvedObjectIdsRef.current);
       transitionTo(pl, vp, false);
       touchPreviewExitIdRef.current = null;
@@ -1035,11 +1230,24 @@ export const TerrarkanaSceneView: React.FC<TerrarkanaSceneViewProps> = ({
       }
       const reg = registrations.find((r) => r.metadata.id === id);
       if (!reg) return;
+      if (reg.metadata.kind === 'object' && solvedObjectIdsRef.current.includes(reg.metadata.id)) {
+        applyHoverVisual(null);
+        setHoveredTarget(null);
+        return;
+      }
       applyHoverVisual(reg.metadata.id);
       setHoveredTarget(reg.metadata);
     };
 
     const activateExitById = (exitId: string) => {
+      const nowTs = performance.now();
+      if (
+        lastExitActivateRef.current.id === exitId &&
+        nowTs - lastExitActivateRef.current.ts < 260
+      ) {
+        return;
+      }
+      lastExitActivateRef.current = { id: exitId, ts: nowTs };
       const foundExit = viewpointRef.current.exits.find((ex) => ex.id === exitId);
       touchPreviewExitIdRef.current = null;
       suppressNextExitNavRef.current = null;
@@ -1071,6 +1279,7 @@ export const TerrarkanaSceneView: React.FC<TerrarkanaSceneViewProps> = ({
       lookAtExit,
       hoverTargetById,
       activateExitById,
+      selectObject: rotateAndSelectObject,
       setAnimationsActive,
       syncInteractiveContent,
     };
@@ -1084,6 +1293,17 @@ export const TerrarkanaSceneView: React.FC<TerrarkanaSceneViewProps> = ({
     if (!isSpriteManifestSettled()) {
       ensureSpriteManifestLoaded().then(() => {
         if (disposed || !engineRef.current) return;
+        engineRef.current.syncInteractiveContent(
+          placeRef.current,
+          viewpointRef.current,
+          collectedRef.current,
+          statesRef.current
+        );
+      });
+    }
+    if (!isModelManifestSettled()) {
+      ensureModelManifestLoaded().then((models) => {
+        if (disposed || !engineRef.current || models.size === 0) return;
         engineRef.current.syncInteractiveContent(
           placeRef.current,
           viewpointRef.current,
@@ -1123,6 +1343,57 @@ export const TerrarkanaSceneView: React.FC<TerrarkanaSceneViewProps> = ({
       return (hits[0].object.userData?.inWorldControl as InWorldControlDef | undefined) ?? null;
     };
 
+    // Controlli di rotazione panoramica 360° (mouse drag, touch 1 o 2 dita, frecce tastiera)
+    let isDragging = false;
+    let didDragBeyondThreshold = false;
+    let dragPointerId: number | null = null;
+    let dragPointerType = 'mouse';
+    let dragStartX = 0;
+    let dragStartY = 0;
+    let dragLastX = 0;
+    let dragLastY = 0;
+    let dragStartMeta: InteractionMetadata | null = null;
+
+    let multiTouchActive = false;
+    let lastMultiTouchMidX: number | null = null;
+    let lastMultiTouchMidY: number | null = null;
+
+    const getDragThreshold = (pointerType: string) =>
+      pointerType === 'mouse' ? PANO_DRAG_THRESHOLD_PX : PANO_TOUCH_DRAG_THRESHOLD_PX;
+
+    const rotateByPixels = (dx: number, dy: number) => {
+      if (focusedObjectRef.current) return;
+      if (animActive && animMode === 'yaw_pitch') {
+        animActive = false;
+        animOnComplete = null;
+        setIsTransitioning(false);
+      }
+      const rect = renderer.domElement.getBoundingClientRect();
+      const scale = Math.max(360, rect.width || 960);
+      const yawSpeed = (Math.PI * 1.45) / scale;
+      const pitchSpeed = (Math.PI * 0.85) / scale;
+      panoYaw = normalizeYawRad(panoYaw - dx * yawSpeed);
+      panoPitch = THREE.MathUtils.clamp(panoPitch + dy * pitchSpeed, PANO_MIN_PITCH, PANO_MAX_PITCH);
+      applyPanoramaCamera();
+      updateBillboards();
+      syncProjectedOverlays();
+      requestRender();
+    };
+
+    const activatePickedMeta = (meta: InteractionMetadata) => {
+      if (meta.kind === 'object') {
+        if (solvedObjectIdsRef.current.includes(meta.id)) {
+          return;
+        }
+        const foundObj = viewpointRef.current.objects.find((o) => o.id === meta.id);
+        if (foundObj) {
+          rotateAndSelectObject(foundObj);
+        }
+      } else if (meta.kind === 'exit') {
+        activateExitById(meta.id);
+      }
+    };
+
     let lastHoverCheck = 0;
     const onPointerMove = (e: PointerEvent) => {
       if (focusedObjectRef.current) {
@@ -1134,12 +1405,46 @@ export const TerrarkanaSceneView: React.FC<TerrarkanaSceneViewProps> = ({
         }
         return;
       }
+
+      if (multiTouchActive && e.pointerType !== 'mouse') {
+        return;
+      }
+
+      if (isDragging && dragPointerId === e.pointerId) {
+        const dx = e.clientX - dragLastX;
+        const dy = e.clientY - dragLastY;
+        dragLastX = e.clientX;
+        dragLastY = e.clientY;
+        if (
+          Math.hypot(e.clientX - dragStartX, e.clientY - dragStartY) >
+          getDragThreshold(dragPointerType)
+        ) {
+          didDragBeyondThreshold = true;
+          renderer.domElement.style.cursor = 'grabbing';
+          touchPreviewExitIdRef.current = null;
+          setTouchPreviewExitId(null);
+          applyHoverVisual(null);
+          setHoveredTarget(null);
+        }
+        if (didDragBeyondThreshold) {
+          rotateByPixels(dx, dy);
+        }
+        return;
+      }
+
       if (e.pointerType !== 'mouse') return;
       const now = performance.now();
       if (now - lastHoverCheck < 45) return;
       lastHoverCheck = now;
 
       const meta = pickInteraction(e.clientX, e.clientY);
+      if (meta && meta.kind === 'object' && solvedObjectIdsRef.current.includes(meta.id)) {
+        touchPreviewExitIdRef.current = null;
+        setTouchPreviewExitId(null);
+        applyHoverVisual(null);
+        setHoveredTarget(null);
+        return;
+      }
       touchPreviewExitIdRef.current = null;
       setTouchPreviewExitId(null);
       applyHoverVisual(meta ? meta.id : null);
@@ -1157,31 +1462,37 @@ export const TerrarkanaSceneView: React.FC<TerrarkanaSceneViewProps> = ({
         }
         return;
       }
-      if (e.pointerType === 'mouse') return;
-      const meta = pickInteraction(e.clientX, e.clientY);
-      if (!meta) {
-        touchPreviewExitIdRef.current = null;
-        suppressNextExitNavRef.current = null;
-        setTouchPreviewExitId(null);
-        applyHoverVisual(null);
-        setHoveredTarget(null);
+      if (e.pointerType === 'mouse' && e.button !== 0) {
         return;
       }
-      if (meta.kind === 'exit') {
-        if (touchPreviewExitIdRef.current !== meta.id) {
-          touchPreviewExitIdRef.current = meta.id;
-          suppressNextExitNavRef.current = meta.id;
-          setTouchPreviewExitId(meta.id);
-        } else {
-          suppressNextExitNavRef.current = null;
-        }
-      } else {
+      if (multiTouchActive && e.pointerType !== 'mouse') {
+        return;
+      }
+      isDragging = true;
+      didDragBeyondThreshold = false;
+      dragPointerId = e.pointerId;
+      dragPointerType = e.pointerType;
+      dragStartX = e.clientX;
+      dragStartY = e.clientY;
+      dragLastX = e.clientX;
+      dragLastY = e.clientY;
+      dragStartMeta = pickInteraction(e.clientX, e.clientY);
+
+      if (e.pointerType !== 'mouse') {
         touchPreviewExitIdRef.current = null;
         suppressNextExitNavRef.current = null;
         setTouchPreviewExitId(null);
+        if (
+          dragStartMeta &&
+          !(dragStartMeta.kind === 'object' && solvedObjectIdsRef.current.includes(dragStartMeta.id))
+        ) {
+          applyHoverVisual(dragStartMeta.id);
+          setHoveredTarget(dragStartMeta);
+        } else {
+          applyHoverVisual(null);
+          setHoveredTarget(null);
+        }
       }
-      applyHoverVisual(meta.id);
-      setHoveredTarget(meta);
     };
 
     const onPointerLeave = (e: PointerEvent) => {
@@ -1192,6 +1503,16 @@ export const TerrarkanaSceneView: React.FC<TerrarkanaSceneViewProps> = ({
       }
       applyHoverVisual(null);
       setHoveredTarget(null);
+    };
+
+    const onPointerCancel = (e: PointerEvent) => {
+      if (isDragging && dragPointerId === e.pointerId) {
+        isDragging = false;
+        didDragBeyondThreshold = false;
+        dragPointerId = null;
+        dragStartMeta = null;
+        renderer.domElement.style.cursor = 'grab';
+      }
     };
 
     const onPointerUp = (e: PointerEvent) => {
@@ -1206,7 +1527,31 @@ export const TerrarkanaSceneView: React.FC<TerrarkanaSceneViewProps> = ({
         return;
       }
       if (e.button !== 0 && e.pointerType === 'mouse') return;
-      const meta = pickInteraction(e.clientX, e.clientY);
+
+      const wasDraggingThisPointer = isDragging && dragPointerId === e.pointerId;
+      const exceededDrag =
+        didDragBeyondThreshold ||
+        (wasDraggingThisPointer &&
+          Math.hypot(e.clientX - dragStartX, e.clientY - dragStartY) >
+            getDragThreshold(e.pointerType));
+      const startMeta = dragStartMeta;
+
+      if (wasDraggingThisPointer) {
+        isDragging = false;
+        didDragBeyondThreshold = false;
+        dragPointerId = null;
+        dragStartMeta = null;
+        renderer.domElement.style.cursor = 'grab';
+      }
+
+      if (multiTouchActive && e.pointerType !== 'mouse') {
+        return;
+      }
+      if (exceededDrag) {
+        return;
+      }
+
+      const meta = pickInteraction(e.clientX, e.clientY) ?? startMeta;
       if (!meta) {
         if (e.pointerType !== 'mouse') {
           touchPreviewExitIdRef.current = null;
@@ -1218,26 +1563,113 @@ export const TerrarkanaSceneView: React.FC<TerrarkanaSceneViewProps> = ({
         return;
       }
 
-      if (meta.kind === 'object') {
-        const foundObj = viewpointRef.current.objects.find((o) => o.id === meta.id);
-        if (foundObj) {
-          onSelectObjectRef.current(foundObj);
+      activatePickedMeta(meta);
+    };
+
+    const getTouchMidpoint = (touches: TouchList): { x: number; y: number } => {
+      return {
+        x: (touches[0].clientX + touches[1].clientX) * 0.5,
+        y: (touches[0].clientY + touches[1].clientY) * 0.5,
+      };
+    };
+
+    const onTouchStart = (e: TouchEvent) => {
+      if (focusedObjectRef.current) return;
+      if (e.touches.length >= 2) {
+        multiTouchActive = true;
+        isDragging = false;
+        didDragBeyondThreshold = true;
+        dragPointerId = null;
+        dragStartMeta = null;
+        const mid = getTouchMidpoint(e.touches);
+        lastMultiTouchMidX = mid.x;
+        lastMultiTouchMidY = mid.y;
+      }
+    };
+
+    const onTouchMove = (e: TouchEvent) => {
+      if (focusedObjectRef.current || e.touches.length < 2) return;
+      multiTouchActive = true;
+      const mid = getTouchMidpoint(e.touches);
+      if (lastMultiTouchMidX !== null && lastMultiTouchMidY !== null) {
+        const dx = mid.x - lastMultiTouchMidX;
+        const dy = mid.y - lastMultiTouchMidY;
+        e.preventDefault();
+        rotateByPixels(dx, dy);
+      }
+      lastMultiTouchMidX = mid.x;
+      lastMultiTouchMidY = mid.y;
+    };
+
+    const onTouchEnd = (e: TouchEvent) => {
+      if (e.touches.length < 2) {
+        multiTouchActive = false;
+        lastMultiTouchMidX = null;
+        lastMultiTouchMidY = null;
+      } else {
+        const mid = getTouchMidpoint(e.touches);
+        lastMultiTouchMidX = mid.x;
+        lastMultiTouchMidY = mid.y;
+      }
+    };
+
+    const onWindowPointerEnd = (e: PointerEvent) => {
+      if (isDragging && dragPointerId === e.pointerId) {
+        const moved = Math.hypot(e.clientX - dragStartX, e.clientY - dragStartY);
+        const canRecoverExitClick =
+          !didDragBeyondThreshold &&
+          moved <= getDragThreshold(e.pointerType) &&
+          dragStartMeta?.kind === 'exit' &&
+          !(
+            e.target instanceof Element &&
+            e.target.closest('header, [role="dialog"], [data-testid="scene-description-panel"]')
+          );
+        const recoveryExitId = canRecoverExitClick ? dragStartMeta!.id : null;
+
+        isDragging = false;
+        didDragBeyondThreshold = false;
+        dragPointerId = null;
+        dragStartMeta = null;
+        renderer.domElement.style.cursor = 'grab';
+
+        if (recoveryExitId && e.type === 'pointerup') {
+          activateExitById(recoveryExitId);
         }
-      } else if (meta.kind === 'exit' && meta.targetViewpointId) {
-        if (e.pointerType !== 'mouse' && suppressNextExitNavRef.current === meta.id) {
-          suppressNextExitNavRef.current = null;
-          return;
-        }
-        activateExitById(meta.id);
+      }
+    };
+
+    const onKeyDownRotate = (e: KeyboardEvent) => {
+      if (focusedObjectRef.current) return;
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')) {
+        return;
+      }
+      if (e.key === 'ArrowLeft') {
+        rotateByPixels(65, 0);
+      } else if (e.key === 'ArrowRight') {
+        rotateByPixels(-65, 0);
+      } else if (e.key === 'ArrowUp') {
+        rotateByPixels(0, 45);
+      } else if (e.key === 'ArrowDown') {
+        rotateByPixels(0, -45);
       }
     };
 
     const canvas = renderer.domElement;
+    canvas.style.touchAction = 'none';
+    canvas.style.cursor = 'grab';
     canvas.addEventListener('pointermove', onPointerMove);
     canvas.addEventListener('pointerdown', onPointerDown);
     canvas.addEventListener('pointerleave', onPointerLeave);
-    canvas.addEventListener('pointercancel', onPointerLeave);
+    canvas.addEventListener('pointercancel', onPointerCancel);
     canvas.addEventListener('pointerup', onPointerUp);
+    canvas.addEventListener('touchstart', onTouchStart, { passive: true });
+    canvas.addEventListener('touchmove', onTouchMove, { passive: false });
+    canvas.addEventListener('touchend', onTouchEnd, { passive: true });
+    canvas.addEventListener('touchcancel', onTouchEnd, { passive: true });
+    window.addEventListener('pointerup', onWindowPointerEnd);
+    window.addEventListener('pointercancel', onWindowPointerEnd);
+    window.addEventListener('keydown', onKeyDownRotate);
 
     const win = window as unknown as {
       __TERRARKANA_SCENE_HELPER__?: {
@@ -1254,6 +1686,8 @@ export const TerrarkanaSceneView: React.FC<TerrarkanaSceneViewProps> = ({
         isExitArrowVisible: (exitId: string) => boolean;
         getCameraPosition: () => Vec3Tuple;
         getCameraLookAt: () => Vec3Tuple;
+        getCameraAngles: () => { yawDeg: number; pitchDeg: number };
+        rotateCameraTo: (yawDeg: number, pitchDeg?: number) => void;
         getFocusedObjectId: () => string | null;
         getSceneStats: () => {
           visibleTrees: number;
@@ -1320,6 +1754,26 @@ export const TerrarkanaSceneView: React.FC<TerrarkanaSceneViewProps> = ({
       },
       getCameraPosition: () => [camera.position.x, camera.position.y, camera.position.z],
       getCameraLookAt: () => [_lookCurrent.x, _lookCurrent.y, _lookCurrent.z],
+      getCameraAngles: () => ({
+        yawDeg: ((THREE.MathUtils.radToDeg(panoYaw) % 360) + 360) % 360,
+        pitchDeg: THREE.MathUtils.radToDeg(panoPitch),
+      }),
+      rotateCameraTo: (yawDeg: number, pitchDeg?: number) => {
+        panoYaw = THREE.MathUtils.degToRad(yawDeg);
+        if (typeof pitchDeg === 'number' && Number.isFinite(pitchDeg)) {
+          panoPitch = THREE.MathUtils.clamp(
+            THREE.MathUtils.degToRad(pitchDeg),
+            PANO_MIN_PITCH,
+            PANO_MAX_PITCH
+          );
+        }
+        animActive = false;
+        animOnComplete = null;
+        setIsTransitioning(false);
+        applyPanoramaCamera();
+        syncProjectedOverlays();
+        requestRender();
+      },
       getFocusedObjectId: () => focusedObjectRef.current?.id ?? null,
       getSceneStats: () => {
         let shadowCastMeshCount = 0;
@@ -1441,8 +1895,15 @@ export const TerrarkanaSceneView: React.FC<TerrarkanaSceneViewProps> = ({
       canvas.removeEventListener('pointermove', onPointerMove);
       canvas.removeEventListener('pointerdown', onPointerDown);
       canvas.removeEventListener('pointerleave', onPointerLeave);
-      canvas.removeEventListener('pointercancel', onPointerLeave);
+      canvas.removeEventListener('pointercancel', onPointerCancel);
       canvas.removeEventListener('pointerup', onPointerUp);
+      canvas.removeEventListener('touchstart', onTouchStart);
+      canvas.removeEventListener('touchmove', onTouchMove);
+      canvas.removeEventListener('touchend', onTouchEnd);
+      canvas.removeEventListener('touchcancel', onTouchEnd);
+      window.removeEventListener('pointerup', onWindowPointerEnd);
+      window.removeEventListener('pointercancel', onWindowPointerEnd);
+      window.removeEventListener('keydown', onKeyDownRotate);
       delete win.__TERRARKANA_SCENE_HELPER__;
 
       disposeInWorldSurface();
@@ -1511,7 +1972,7 @@ export const TerrarkanaSceneView: React.FC<TerrarkanaSceneViewProps> = ({
     if (viewpointChanged) {
       engineRef.current.transitionTo(place, viewpoint, true, viewpointExitPosRef.current);
     }
-  }, [place, viewpoint, collectedObjectIds, objectStates, solvedObjectIds]);
+  }, [place, viewpoint, collectedObjectIds, objectStates, solvedObjectIds, lockedExitIds]);
 
   // Avvicinamento camera di 0,5 s sulla superficie dell'oggetto di gioco e ritorno al punto di vista
   useEffect(() => {
@@ -1619,10 +2080,17 @@ export const TerrarkanaSceneView: React.FC<TerrarkanaSceneViewProps> = ({
 
   const hoveredLabelText = hoveredTarget
     ? hoveredTarget.kind === 'exit'
-      ? formatExitDestinationLabel({
-          label: hoveredTarget.name,
-          style: hoveredTarget.exitStyle ?? 'path',
-        })
+      ? (() => {
+          const exData = viewpoint.exits.find((ex) => ex.id === hoveredTarget.id);
+          const dirPrefix = exData?.direction ? `${COMPASS_LABELS_IT[exData.direction]} · ` : '';
+          const lockedSuffix = lockedExitIds.includes(hoveredTarget.id) ? ' (Bloccata)' : '';
+          return `${dirPrefix}${formatExitDestinationLabel({
+            label: hoveredTarget.name,
+            style: hoveredTarget.exitStyle ?? 'path',
+          })}${lockedSuffix}`;
+        })()
+      : solvedObjectIds.includes(hoveredTarget.id)
+      ? `${hoveredTarget.name} (Esaurito)`
       : hoveredTarget.name
     : '';
 
@@ -1654,8 +2122,70 @@ export const TerrarkanaSceneView: React.FC<TerrarkanaSceneViewProps> = ({
         />
       )}
 
-      {/* Icone discrete ancorate alla posizione 3D delle uscite in vista (nessuna etichetta fissa visibile) */}
-      {!focusedObject && !effectiveTransitioning && overlaySnapshot.exitMarkers.map((marker) => {
+      {/* Icona di interazione: piccolo cerchio luminoso sopra ogni oggetto interattivo (grigia e non cliccabile se esaurito) */}
+      {!focusedObject && !effectiveTransitioning && overlaySnapshot.objectMarkers.map((marker) => {
+        const isHovered = !marker.isSolved && hoveredTarget?.id === marker.id;
+        return (
+          <button
+            key={marker.id}
+            type="button"
+            disabled={marker.isSolved}
+            aria-disabled={marker.isSolved}
+            data-object-marker-overlay="true"
+            data-testid={`object-marker-${marker.id}`}
+            data-solved={marker.isSolved ? 'true' : 'false'}
+            aria-label={marker.isSolved ? `${marker.name} (Esaurito)` : marker.name}
+            style={{
+              left: `${marker.xPct}%`,
+              top: `${marker.topYPct}%`,
+            }}
+            onPointerEnter={(e) => {
+              if (marker.isSolved || e.pointerType !== 'mouse') return;
+              engineRef.current?.hoverTargetById(marker.id);
+            }}
+            onPointerMove={(e) => {
+              if (marker.isSolved || e.pointerType !== 'mouse') return;
+              if (hoveredTarget?.id !== marker.id) {
+                engineRef.current?.hoverTargetById(marker.id);
+              }
+            }}
+            onPointerLeave={(e) => {
+              if (marker.isSolved || e.pointerType !== 'mouse') return;
+              engineRef.current?.hoverTargetById(null);
+            }}
+            onClick={(e) => {
+              e.stopPropagation();
+              if (marker.isSolved) return;
+              const foundObj = viewpoint.objects.find((o) => o.id === marker.id);
+              if (foundObj) {
+                if (engineRef.current) {
+                  engineRef.current.selectObject(foundObj);
+                } else {
+                  onSelectObject(foundObj);
+                }
+              }
+            }}
+            className={`absolute z-14 -translate-x-1/2 -translate-y-1/2 w-[2.6cqh] h-[2.6cqh] rounded-full flex items-center justify-center transition-transform duration-150 focus-visible:outline-2 focus-visible:outline-amber-400 ${
+              marker.isSolved
+                ? 'pointer-events-none cursor-default'
+                : isHovered
+                ? 'cursor-pointer scale-125'
+                : 'cursor-pointer hover:scale-115'
+            }`}
+          >
+            <span
+              className={`w-[1.25cqh] h-[1.25cqh] rounded-full border transition-colors ${
+                marker.isSolved
+                  ? 'bg-slate-500/80 border-slate-400/60 shadow-none'
+                  : 'bg-amber-200 border-white shadow-[0_0_10px_2px_rgba(251,191,36,0.9)]'
+              } ${!marker.isSolved && animationsEnabled ? 'animate-pulse' : ''}`}
+            />
+          </button>
+        );
+      })}
+
+      {/* Solo due icone per le uscite: freccia di uscita in avanti e freccia di ritorno (etichette solo su hover/touch) */}
+      {!focusedObject && settledViewpointKey === currentViewpointKey && overlaySnapshot.exitMarkers.map((marker) => {
         const isHovered = hoveredTarget?.id === marker.id;
         return (
           <button
@@ -1663,10 +2193,13 @@ export const TerrarkanaSceneView: React.FC<TerrarkanaSceneViewProps> = ({
             type="button"
             data-exit-marker-overlay="true"
             data-testid={`exit-marker-${marker.id}`}
-            aria-label={marker.name}
+            data-exit-direction={marker.isReturn ? 'return' : 'forward'}
+            data-exit-locked={marker.isLocked ? 'true' : 'false'}
+            aria-label={marker.isLocked ? `${marker.name} (Bloccata)` : marker.name}
             style={{
               left: `${marker.xPct}%`,
               top: `${marker.yPct}%`,
+              touchAction: 'manipulation',
             }}
             onPointerEnter={(e) => {
               if (e.pointerType !== 'mouse') return;
@@ -1683,34 +2216,47 @@ export const TerrarkanaSceneView: React.FC<TerrarkanaSceneViewProps> = ({
               engineRef.current?.hoverTargetById(null);
             }}
             onPointerDown={(e) => {
-              if (e.pointerType === 'mouse') return;
+              if (e.pointerType === 'mouse' && e.button !== 0) return;
               e.stopPropagation();
-              if (touchPreviewExitIdRef.current !== marker.id) {
-                touchPreviewExitIdRef.current = marker.id;
-                suppressNextExitNavRef.current = marker.id;
-                setTouchPreviewExitId(marker.id);
-                engineRef.current?.hoverTargetById(marker.id);
-              } else {
-                suppressNextExitNavRef.current = null;
+              exitBtnDownRef.current = { id: marker.id, x: e.clientX, y: e.clientY };
+            }}
+            onPointerUp={(e) => {
+              if (e.pointerType === 'mouse' && e.button !== 0) return;
+              const down = exitBtnDownRef.current;
+              exitBtnDownRef.current = null;
+              if (down && down.id === marker.id) {
+                e.stopPropagation();
+                if (Math.hypot(e.clientX - down.x, e.clientY - down.y) <= 22) {
+                  engineRef.current?.activateExitById(marker.id);
+                }
               }
+            }}
+            onPointerCancel={() => {
+              exitBtnDownRef.current = null;
             }}
             onClick={(e) => {
               e.stopPropagation();
-              if (suppressNextExitNavRef.current === marker.id) {
-                suppressNextExitNavRef.current = null;
-                return;
-              }
               engineRef.current?.activateExitById(marker.id);
             }}
-            className={`absolute z-15 -translate-x-1/2 -translate-y-1/2 w-[4.4cqh] h-[4.4cqh] rounded-full flex items-center justify-center border shadow-md cursor-pointer transition-transform duration-150 focus-visible:outline-2 focus-visible:outline-amber-400 ${
-              isHovered
-                ? 'scale-110 bg-amber-500 text-slate-950 border-amber-200'
-                : marker.isPlacePortal
-                ? 'bg-slate-950/80 text-sky-300 border-sky-300/65 hover:scale-105'
-                : 'bg-slate-950/80 text-amber-300 border-amber-300/65 hover:scale-105'
-            }`}
+            className="absolute z-15 -translate-x-1/2 -translate-y-1/2 w-[9.5cqh] h-[9.5cqh] rounded-full flex items-center justify-center bg-transparent border-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-amber-400"
           >
-            <ExitStyleIcon style={marker.style} className="w-[2.2cqh] h-[2.2cqh]" />
+            <span
+              className={`w-[5.0cqh] h-[5.0cqh] rounded-full flex items-center justify-center border shadow-md transition-transform duration-150 ${
+                marker.isLocked
+                  ? isHovered
+                    ? 'scale-105 bg-slate-500/90 text-slate-100 border-slate-300'
+                    : 'bg-slate-700/85 text-slate-400 border-slate-400/60'
+                  : isHovered
+                  ? 'scale-110 bg-amber-500 text-slate-950 border-amber-200'
+                  : marker.isReturn
+                  ? 'bg-slate-950/80 text-slate-200 border-slate-300/70 hover:scale-105'
+                  : marker.isPlacePortal
+                  ? 'bg-slate-950/80 text-sky-300 border-sky-300/65 hover:scale-105'
+                  : 'bg-slate-950/80 text-amber-300 border-amber-300/65 hover:scale-105'
+              }`}
+            >
+              <ExitStyleIcon isReturn={marker.isReturn} className="w-[2.4cqh] h-[2.4cqh]" />
+            </span>
           </button>
         );
       })}
@@ -1748,17 +2294,13 @@ export const TerrarkanaSceneView: React.FC<TerrarkanaSceneViewProps> = ({
                 className="inline-flex items-center shrink-0 text-amber-300"
               >
                 <ExitStyleIcon
-                  style={hoveredTarget.exitStyle ?? 'path'}
+                  isReturn={Boolean(
+                    overlaySnapshot.exitMarkers.find((m) => m.id === hoveredTarget.id)?.isReturn
+                  )}
                   className={hoverPlacement.compact ? 'w-[2.4cqh] h-[2.4cqh]' : 'w-[2.7cqh] h-[2.7cqh]'}
                 />
               </span>
               <span>{hoveredLabelText}</span>
-              {touchPreviewExitId === hoveredTarget.id && (
-                <ChevronRight
-                  className="w-[2.2cqh] h-[2.2cqh] text-amber-300 shrink-0"
-                  aria-hidden="true"
-                />
-              )}
             </>
           ) : (
             <span>{hoveredLabelText}</span>
