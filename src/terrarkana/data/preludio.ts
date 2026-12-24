@@ -33,7 +33,6 @@ export interface PreludioStageData {
   expectedAnswer: string;
   backdropClass: string;
 }
-
 export const PRELUDIO_STAGES: PreludioStageData[] = [
   {
     id: 'pontile',

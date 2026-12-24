@@ -53,7 +53,6 @@ export function scoreItalianVoice(
   }
   return score;
 }
-
 export function isHighQualityItalianVoice(
   voice: Pick<SpeechSynthesisVoice, 'name' | 'localService'>
 ): boolean {

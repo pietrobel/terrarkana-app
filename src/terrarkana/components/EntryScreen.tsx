@@ -82,7 +82,6 @@ export const EntryScreen: React.FC<EntryScreenProps> = ({
       startNarration();
     }
   };
-
   const renderedText = INTRO_FULL_TEXT.slice(0, visibleCount);
   const renderedLines = renderedText.split('\n');
 

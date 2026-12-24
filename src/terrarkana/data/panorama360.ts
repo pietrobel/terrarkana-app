@@ -43,7 +43,6 @@ export function normalizeAngleDeg(deg: number): number {
   const mod = deg % 360;
   return mod < 0 ? mod + 360 : mod;
 }
-
 export function angularDistanceDeg(a: number, b: number): number {
   const diff = Math.abs(normalizeAngleDeg(a) - normalizeAngleDeg(b));
   return diff > 180 ? 360 - diff : diff;
