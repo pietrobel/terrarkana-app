@@ -76,8 +76,8 @@ function createMicroBumpTexture(
         const pores = (seededNoise(x * 19 + y * 37) - 0.5) * 28;
         v = 128 + cell + pores;
       } else if (kind === 'skin') {
-        const fine = (seededNoise(x * 23 + y * 71) - 0.5) * 16;
-        const soft = Math.sin(x * 0.14) * Math.cos(y * 0.14) * 5;
+        const fine = (seededNoise(x * 23 + y * 71) - 0.5) * 6;
+        const soft = Math.sin(x * 0.14) * Math.cos(y * 0.14) * 3;
         v = 128 + fine + soft;
       } else if (kind === 'hair') {
         const strand = Math.sin(x * 1.35 + Math.sin(y * 0.08) * 1.6) * 34;
@@ -655,8 +655,8 @@ export function createCharacterMaterials(
   const bootColor = new THREE.Color(palette.boots);
   const leatherDarkColor = bootColor.clone().multiplyScalar(0.68);
   const skinColor = new THREE.Color(palette.skin);
-  const mouthColor = skinColor.clone().multiplyScalar(0.66).lerp(new THREE.Color('#a85050'), 0.56);
-  const lipLineColor = mouthColor.clone().multiplyScalar(0.56);
+  const mouthColor = skinColor.clone().multiplyScalar(0.62).lerp(new THREE.Color('#a4484b'), 0.62);
+  const lipLineColor = mouthColor.clone().multiplyScalar(0.54);
   const nostrilVoidColor = skinColor.clone().multiplyScalar(0.32);
   const irisOuterColor = new THREE.Color(palette.eyes).multiplyScalar(0.52);
   const allowGlowEyes = Boolean(profile.glowingEyes && !isHiddenFace);
@@ -693,9 +693,9 @@ export function createCharacterMaterials(
 
   const skin = new THREE.MeshStandardMaterial({
     color: palette.skin,
-    roughness: isV2 ? 0.72 : 0.62,
+    roughness: isV2 ? 0.66 : 0.62,
     metalness: 0.0,
-    ...(skinBump ? { bumpMap: skinBump, bumpScale: 0.0025 } : {}),
+    ...(skinBump ? { bumpMap: skinBump, bumpScale: 0.001 } : {}),
     flatShading,
     wireframe,
   });
@@ -703,9 +703,9 @@ export function createCharacterMaterials(
   const faceSkin = new THREE.MeshStandardMaterial({
     color: faceToneTex ? '#ffffff' : palette.skin,
     ...(faceToneTex ? { map: faceToneTex } : {}),
-    roughness: isV2 ? 0.68 : 0.62,
+    roughness: isV2 ? 0.64 : 0.62,
     metalness: 0.0,
-    ...(skinBump ? { bumpMap: skinBump, bumpScale: 0.0018 } : {}),
+    ...(skinBump ? { bumpMap: skinBump, bumpScale: 0.0007 } : {}),
     flatShading,
     wireframe,
   });
@@ -714,6 +714,7 @@ export function createCharacterMaterials(
     color: palette.hair,
     roughness: isV2 ? 0.82 : 0.78,
     metalness: 0.02,
+    side: THREE.DoubleSide,
     ...(hairBump ? { bumpMap: hairBump, bumpScale: 0.009 } : {}),
     flatShading,
     wireframe,

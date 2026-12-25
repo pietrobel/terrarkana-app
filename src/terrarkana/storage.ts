@@ -42,6 +42,7 @@ export function normalizeProtagonistId(raw: unknown): ProtagonistId {
 export function createDefaultSettings(): TerrarkanaSettings {
   return {
     textSpeed: 'normal',
+    portraitStyle: 'auto',
     showControlHints: true,
     autoFullscreenOnEnter: true,
     voiceEnabled: true,
@@ -378,6 +379,12 @@ function normalizeSettings(raw: unknown): TerrarkanaSettings {
       r.textSpeed === 'slow' || r.textSpeed === 'normal' || r.textSpeed === 'fast'
         ? r.textSpeed
         : defaults.textSpeed,
+    portraitStyle:
+      r.portraitStyle === 'auto' ||
+      r.portraitStyle === 'fantasy_2d' ||
+      r.portraitStyle === 'model_3d'
+        ? r.portraitStyle
+        : defaults.portraitStyle,
     showControlHints:
       typeof r.showControlHints === 'boolean' ? r.showControlHints : defaults.showControlHints,
     autoFullscreenOnEnter:

@@ -978,8 +978,11 @@ export function buildPlaceIdentityArchitecture(
 
   switch (spec.layoutKind) {
     case 'temple_sanctuary': {
-      // Punto di vista Molo del Sanctuarium: bacino d'acqua reale, banchina in pietra e rampa sul pontile
-      if (spec.placeId === 'sanctuarium_numerorum' && viewpointId === 'vp_molo_sanctuarium') {
+      const isFullSanctuariumDock =
+        spec.placeId === 'sanctuarium_numerorum' && viewpointId === 'vp_molo_sanctuarium';
+
+      // Punto di vista Molo del Sanctuarium (legacy): bacino d'acqua reale, banchina in pietra e rampa sul pontile
+      if (isFullSanctuariumDock) {
         const dockWaterMat = new THREE.MeshStandardMaterial({
           color: 0x0e7490,
           roughness: 0.16,
@@ -1101,9 +1104,113 @@ export function buildPlaceIdentityArchitecture(
         break;
       }
 
+      // Nel panorama 360° unificato di Sanctuarium Numerorum, il pontile della barca a Nord (z = -7.4)
+      // affaccia su una vera insenatura d'acqua mantenendo asciutti cortile e sentiero NE verso il bosco.
+      const hasNorthCove = spec.placeId === 'sanctuarium_numerorum';
+      if (hasNorthCove) {
+        const dockWaterMat = new THREE.MeshStandardMaterial({
+          color: 0x0e7490,
+          roughness: 0.16,
+          metalness: 0.28,
+        });
+        const dockWater = new THREE.Mesh(new THREE.PlaneGeometry(92, 66), dockWaterMat);
+        dockWater.name = 'sanctuarium_pier_water';
+        dockWater.rotation.x = -Math.PI / 2;
+        dockWater.position.set(-14, -0.22, -40.2);
+        dockWater.receiveShadow = true;
+        dockWater.userData.noShadowCast = true;
+        group.add(dockWater);
+
+        const foamMat = new THREE.MeshBasicMaterial({
+          color: 0xe0f2fe,
+          transparent: true,
+          opacity: 0.44,
+          depthWrite: false,
+        });
+        const quayFoam = new THREE.Mesh(new THREE.PlaneGeometry(18, 0.72), foamMat);
+        quayFoam.name = 'sanctuarium_water_foam';
+        quayFoam.rotation.x = -Math.PI / 2;
+        quayFoam.position.set(-4.2, -0.18, -7.25);
+        quayFoam.userData.noShadowCast = true;
+        group.add(quayFoam);
+
+        for (let w = 0; w < 5; w++) {
+          const wave = new THREE.Mesh(new THREE.PlaneGeometry(4.2 + (w % 3) * 1.9, 0.24), foamMat);
+          wave.rotation.x = -Math.PI / 2;
+          wave.position.set(-9 + w * 3.8, -0.19, -11.5 - (w % 3) * 3.4);
+          wave.userData.noShadowCast = true;
+          group.add(wave);
+        }
+
+        // Banchina e cordolo lungo il margine nord del cortile (varco libero al centro per la barca)
+        for (const [wx, ww] of [
+          [-6.4, 8.2],
+          [3.65, 3.3],
+        ] as Array<[number, number]>) {
+          const qWall = new THREE.Mesh(new THREE.BoxGeometry(ww, 0.75, 0.72), stoneDarkMat);
+          qWall.name = 'sanctuarium_quay_wall';
+          qWall.position.set(wx, -0.24, -6.9);
+          qWall.castShadow = true;
+          qWall.receiveShadow = true;
+          const qCap = new THREE.Mesh(new THREE.BoxGeometry(ww + 0.14, 0.14, 0.84), stoneLightMat);
+          qCap.position.set(wx, 0.12, -6.9);
+          qCap.receiveShadow = true;
+          group.add(qWall, qCap);
+        }
+
+        for (const bx of [-3.4, -1.75, 1.85, 3.4]) {
+          const bollard = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 0.56, 8), timberBeamMat);
+          bollard.position.set(bx, 0.28, -6.88);
+          bollard.castShadow = true;
+          bollard.receiveShadow = true;
+          const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.16, 0.09, 8), brassMat);
+          cap.position.set(bx, 0.58, -6.88);
+          group.add(bollard, cap);
+        }
+
+        // Sponda erbosa orientale (x >= 4.2) per mantenere asciutto il sentiero NE verso il Bosco
+        const eastShoreMat = new THREE.MeshStandardMaterial({
+          color: palette.groundColor,
+          roughness: 0.94,
+        });
+        const eastShore = new THREE.Mesh(new THREE.BoxGeometry(58, 0.5, 68), eastShoreMat);
+        eastShore.name = 'sanctuarium_east_forest_shore';
+        eastShore.position.set(34.2, -0.22, -39.5);
+        eastShore.receiveShadow = true;
+        group.add(eastShore);
+
+        // Promontori lontani nella baia nord
+        const cliffMat = new THREE.MeshStandardMaterial({
+          color: 0x64748b,
+          roughness: 0.92,
+          flatShading: true,
+        });
+        for (const [rx, rz, rr, rh] of [
+          [-16, -24, 5.2, 5.6],
+          [-2, -38, 8.2, 6.4],
+          [-26, -30, 6.4, 5.2],
+        ] as Array<[number, number, number, number]>) {
+          const rock = new THREE.Mesh(new THREE.ConeGeometry(rr, rh, 7), cliffMat);
+          rock.position.set(rx, rh * 0.34 - 0.45, rz);
+          rock.rotation.y = rx * 0.3;
+          group.add(rock);
+        }
+
+        // Nascondi il disco di terra circolare sotto la baia nord e usa terra ferma a sud/est
+        basePlane.visible = false;
+        const dryMainGround = new THREE.Mesh(new THREE.PlaneGeometry(148, 82), eastShoreMat);
+        dryMainGround.rotation.x = -Math.PI / 2;
+        dryMainGround.position.set(0, -0.05, 34.1);
+        dryMainGround.receiveShadow = true;
+        group.add(dryMainGround);
+      }
+
       // Cortile rettangolare di lastre di pietra bianca con giunti visibili e fasce ocra
-      const courtBase = new THREE.Mesh(new THREE.BoxGeometry(19.5, 0.24, 18.5), slabPavingMat);
-      courtBase.position.set(0, -0.1, -0.5);
+      const courtBase = new THREE.Mesh(
+        new THREE.BoxGeometry(19.5, 0.24, hasNorthCove ? 15.8 : 18.5),
+        slabPavingMat
+      );
+      courtBase.position.set(0, -0.1, hasNorthCove ? 0.9 : -0.5);
       courtBase.receiveShadow = true;
       group.add(courtBase);
 

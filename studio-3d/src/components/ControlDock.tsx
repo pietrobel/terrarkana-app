@@ -179,7 +179,7 @@ const TEXT_EXAMPLES = [
   'Nira giovane esploratrice, capelli castani legati indietro, mantello verde corto, tunica blu.',
   'Pelagio barcaiolo robusto, barba corta, cappello di tela, camicia a righe e remo.',
   'Tessa pescatrice con treccia, giacca cerata gialla, stivali neri e cesto di reti.',
-  'Viandante Grigio alto, mantello grigio con cappuccio, viso in penombra e lanterna spenta.',
+  'Viandante Grigio alto, mantello grigio con cappuccio, viso in penombra e bastone bussola.',
 ];
 
 export function ControlDock(props: ControlDockProps) {

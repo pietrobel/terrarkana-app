@@ -37,6 +37,7 @@ import {
 import { ensureModelManifestLoaded, isModelManifestSettled } from '../modelRegistry.ts';
 import { InWorldControlDef, InWorldGamePayload } from './inWorldGameData.ts';
 import { buildInWorldGameSurface, BuiltInWorldGameSurface } from './inWorldGameSurface.ts';
+import { STUDIO_UPDATED_EVENT } from '../characterStudioBridge.ts';
 
 type EnvironmentShell = ReturnType<typeof buildEnvironmentShell>;
 
@@ -439,6 +440,22 @@ export const TerrarkanaSceneView: React.FC<TerrarkanaSceneViewProps> = ({
     };
 
     const disposeGroupResources = (target: THREE.Group) => {
+      const studioDisposers: Array<() => void> = [];
+      target.traverse((child) => {
+        const fn = child.userData?.disposeStudioModel;
+        if (typeof fn === 'function') {
+          studioDisposers.push(fn as () => void);
+          child.userData.disposeStudioModel = undefined;
+          child.userData.animationMixer = undefined;
+        }
+      });
+      for (const disposeFn of studioDisposers) {
+        try {
+          disposeFn();
+        } catch {
+          // Ignora errori durante la pulizia delle risorse WebGL
+        }
+      }
       const cachedTexSet = new Set<THREE.Texture>(spriteTextureCache.values());
       cachedTexSet.add(getSoftContactShadowTexture());
       target.traverse((child) => {
@@ -739,9 +756,18 @@ export const TerrarkanaSceneView: React.FC<TerrarkanaSceneViewProps> = ({
         }
       }
 
-      if (animationsEnabledRef.current && currentQuality !== 'low' && currentDecorController) {
-        currentDecorController.update(dtSeconds, (now - animOriginMs) / 1000, currentQuality);
-        needsRender = true;
+      if (animationsEnabledRef.current && currentQuality !== 'low') {
+        if (currentDecorController) {
+          currentDecorController.update(dtSeconds, (now - animOriginMs) / 1000, currentQuality);
+          needsRender = true;
+        }
+        for (const reg of registrations) {
+          const mixer = reg.group.userData?.animationMixer as THREE.AnimationMixer | undefined;
+          if (mixer) {
+            mixer.update(Math.min(0.05, dtSeconds));
+            needsRender = true;
+          }
+        }
       }
 
       if (needsRender) {
@@ -1973,6 +1999,22 @@ export const TerrarkanaSceneView: React.FC<TerrarkanaSceneViewProps> = ({
       engineRef.current.transitionTo(place, viewpoint, true, viewpointExitPosRef.current);
     }
   }, [place, viewpoint, collectedObjectIds, objectStates, solvedObjectIds, lockedExitIds]);
+
+  // Ricarica istantaneamente i personaggi 3D nella scena quando applicati dal Character Creator
+  useEffect(() => {
+    const onStudioUpdate = () => {
+      if (!engineRef.current) return;
+      engineRef.current.syncInteractiveContent(
+        place,
+        viewpoint,
+        collectedObjectIds,
+        objectStates,
+        solvedObjectIds
+      );
+    };
+    window.addEventListener(STUDIO_UPDATED_EVENT, onStudioUpdate);
+    return () => window.removeEventListener(STUDIO_UPDATED_EVENT, onStudioUpdate);
+  }, [place, viewpoint, collectedObjectIds, objectStates, solvedObjectIds]);
 
   // Avvicinamento camera di 0,5 s sulla superficie dell'oggetto di gioco e ritorno al punto di vista
   useEffect(() => {

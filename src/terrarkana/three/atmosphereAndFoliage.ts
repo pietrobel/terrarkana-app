@@ -275,6 +275,137 @@ export function buildSkyDome(theme: EnvironmentTheme, placeId?: string): THREE.M
   return dome;
 }
 
+export interface DriftingCloudsOptions {
+  count?: number;
+  radiusMin?: number;
+  radiusMax?: number;
+  heightMin?: number;
+  heightMax?: number;
+  baseScale?: number;
+  topColorHex?: number;
+  bottomColorHex?: number;
+  opacity?: number;
+  driftSpeedScale?: number;
+}
+
+export interface DriftingCloudsHandle {
+  group: THREE.Group;
+  update: (elapsedSeconds: number) => void;
+}
+
+/**
+ * Crea un anello di nuvole diurne stilizzate (a più volumi sovrapposti) che scorrono
+ * lentamente lungo la cupola del cielo. Non proiettano ombre e restano nitide sopra la foschia.
+ */
+export function buildDriftingCloudsLayer(
+  seed: string,
+  options: DriftingCloudsOptions = {}
+): DriftingCloudsHandle {
+  const {
+    count = 14,
+    radiusMin = 40,
+    radiusMax = 68,
+    heightMin = 15,
+    heightMax = 29,
+    baseScale = 1.25,
+    topColorHex = 0xfcfdff,
+    bottomColorHex = 0xd5e5f5,
+    opacity = 0.86,
+    driftSpeedScale = 1.0,
+  } = options;
+
+  const rng = createSeededRng(`clouds:${seed}`);
+  const group = new THREE.Group();
+  group.name = 'daytime_drifting_clouds';
+
+  const puffGeo = new THREE.SphereGeometry(1, 9, 7);
+  const topMat = new THREE.MeshBasicMaterial({
+    color: topColorHex,
+    transparent: true,
+    opacity,
+    depthWrite: false,
+    fog: false,
+  });
+  const bottomMat = new THREE.MeshBasicMaterial({
+    color: bottomColorHex,
+    transparent: true,
+    opacity: opacity * 0.92,
+    depthWrite: false,
+    fog: false,
+  });
+
+  const clouds: Array<{
+    pivot: THREE.Group;
+    angle0: number;
+    radius: number;
+    baseY: number;
+    speed: number;
+    bobPhase: number;
+    bobAmp: number;
+  }> = [];
+
+  for (let i = 0; i < count; i++) {
+    const pivot = new THREE.Group();
+    pivot.name = `cloud_${i}`;
+    pivot.userData.noShadowCast = true;
+
+    const clusterScale = baseScale * (0.85 + rng() * 0.72);
+    const puffCount = 5 + Math.floor(rng() * 3);
+
+    // Base morbida leggermente azzurrata per dare volume diurno alle nuvole
+    const basePuff = new THREE.Mesh(puffGeo, bottomMat);
+    basePuff.scale.set(2.9 * clusterScale, 0.72 * clusterScale, 1.45 * clusterScale);
+    basePuff.position.set(0, -0.28 * clusterScale, 0);
+    basePuff.userData.noShadowCast = true;
+    pivot.add(basePuff);
+
+    for (let p = 0; p < puffCount; p++) {
+      const t = puffCount > 1 ? p / (puffCount - 1) - 0.5 : 0;
+      const puff = new THREE.Mesh(puffGeo, p === 0 && rng() > 0.5 ? bottomMat : topMat);
+      const isCenter = Math.abs(t) < 0.24;
+      const sx = (isCenter ? 1.55 : 1.05 + rng() * 0.45) * clusterScale;
+      const sy = (isCenter ? 1.15 : 0.75 + rng() * 0.35) * clusterScale;
+      const sz = (isCenter ? 1.25 : 0.9 + rng() * 0.35) * clusterScale;
+      puff.scale.set(sx, sy, sz);
+      puff.position.set(
+        t * 4.2 * clusterScale + (rng() - 0.5) * 0.45 * clusterScale,
+        (isCenter ? 0.52 : 0.12 + rng() * 0.34) * clusterScale,
+        (rng() - 0.5) * 0.72 * clusterScale
+      );
+      puff.userData.noShadowCast = true;
+      pivot.add(puff);
+    }
+
+    const angle0 = (i / count) * Math.PI * 2 + (rng() - 0.5) * 0.32;
+    const radius = radiusMin + rng() * (radiusMax - radiusMin);
+    const baseY = heightMin + rng() * (heightMax - heightMin);
+    const speed = (0.011 + rng() * 0.013) * driftSpeedScale;
+    const bobPhase = rng() * Math.PI * 2;
+    const bobAmp = 0.25 + rng() * 0.45;
+
+    pivot.position.set(Math.cos(angle0) * radius, baseY, Math.sin(angle0) * radius);
+    pivot.rotation.y = -angle0 + Math.PI / 2;
+
+    group.add(pivot);
+    clouds.push({ pivot, angle0, radius, baseY, speed, bobPhase, bobAmp });
+  }
+
+  const update = (elapsedSeconds: number) => {
+    for (let i = 0; i < clouds.length; i++) {
+      const c = clouds[i];
+      const ang = c.angle0 + elapsedSeconds * c.speed;
+      c.pivot.position.set(
+        Math.cos(ang) * c.radius,
+        c.baseY + Math.sin(elapsedSeconds * 0.18 + c.bobPhase) * c.bobAmp,
+        Math.sin(ang) * c.radius
+      );
+      c.pivot.rotation.y = -ang + Math.PI / 2;
+    }
+  };
+
+  return { group, update };
+}
+
 function jitteredFoliageGeometry(
   baseGeo: THREE.BufferGeometry,
   phaseSeed: number,
@@ -2158,6 +2289,24 @@ export function buildViewpointExitPaths(
     const dirZ = exDist > 0.1 ? ex.position[2] / exDist : -Math.cos(ex.rotationY ?? 0);
     const angleY = Math.atan2(dirX, dirZ);
 
+    const isInlandForestPath =
+      ex.style === 'path' &&
+      ((placeId === 'porto_chora' && ex.id === 'portale_selva_pietra') ||
+        (placeId === 'molo_porto_lanterna' && ex.id === 'uscita_molo_banchina_pescatori') ||
+        (placeId === 'banchina_pescatori' && ex.id === 'uscita_banchina_molo'));
+    const segIsEarthTrail = isEarthTrail || isInlandForestPath;
+    const segIsWoodBoardwalk = isWoodBoardwalk && !isInlandForestPath;
+    const segRunnerColor = segIsEarthTrail
+      ? new THREE.Color(isEarthTrail ? spec.palette.pavingPrimary : 0xa38760)
+      : segIsWoodBoardwalk
+        ? new THREE.Color(0x7c4c28)
+        : new THREE.Color(spec.palette.stoneMid);
+    const segBorderColor = segIsEarthTrail
+      ? new THREE.Color(spec.palette.stoneDark)
+      : segIsWoodBoardwalk
+        ? new THREE.Color(0x4b2c17)
+        : new THREE.Color(spec.palette.pavingSecondary);
+
     const contGroup = new THREE.Group();
     contGroup.name = `exit_horizon_path_${ex.id}`;
     contGroup.userData.nonInteractive = true;
@@ -2169,9 +2318,9 @@ export function buildViewpointExitPaths(
       fogMix: number;
       details: 'full' | 'light' | 'none';
     }> = [
-      { startR: Math.max(exDist - 0.3, 6.8), endR: 18.5, width: isEarthTrail ? 1.38 : isWoodBoardwalk ? 1.28 : 1.32, fogMix: 0.0, details: 'full' },
-      { startR: 18.0, endR: 36.0, width: isEarthTrail ? 1.18 : isWoodBoardwalk ? 1.14 : 1.14, fogMix: 0.24, details: 'light' },
-      { startR: 35.4, endR: 62.0, width: isEarthTrail ? 0.92 : isWoodBoardwalk ? 0.96 : 0.92, fogMix: 0.56, details: 'none' },
+      { startR: Math.max(exDist - 0.3, 6.8), endR: 18.5, width: segIsEarthTrail ? 1.56 : segIsWoodBoardwalk ? 1.28 : 1.32, fogMix: 0.0, details: 'full' },
+      { startR: 18.0, endR: 36.0, width: segIsEarthTrail ? 1.36 : segIsWoodBoardwalk ? 1.14 : 1.14, fogMix: 0.24, details: 'light' },
+      { startR: 35.4, endR: 62.0, width: segIsEarthTrail ? 1.08 : segIsWoodBoardwalk ? 0.96 : 0.92, fogMix: 0.56, details: 'none' },
     ];
 
     for (const span of spans) {
@@ -2180,19 +2329,19 @@ export function buildViewpointExitPaths(
       const midX = dirX * midR;
       const midZ = dirZ * midR;
 
-      const bedColor = isWoodBoardwalk && span.details === 'none'
+      const bedColor = segIsWoodBoardwalk && span.details === 'none'
         ? new THREE.Color(spec.palette.stoneMid).lerp(horizonColor, span.fogMix)
-        : baseRunnerColor.clone().lerp(horizonColor, span.fogMix);
+        : segRunnerColor.clone().lerp(horizonColor, span.fogMix);
       const bedMat = new THREE.MeshStandardMaterial({
         color: bedColor,
-        roughness: isEarthTrail ? 0.96 : 0.88,
+        roughness: segIsEarthTrail ? 0.96 : 0.88,
         metalness: 0.02,
         polygonOffset: true,
         polygonOffsetFactor: -1,
         polygonOffsetUnits: -1,
       });
-      const bedThickness = isWoodBoardwalk ? 0.14 : 0.026;
-      const bedY = isWoodBoardwalk ? 0.01 : 0.013;
+      const bedThickness = segIsWoodBoardwalk ? 0.14 : 0.03;
+      const bedY = segIsWoodBoardwalk ? 0.01 : 0.02;
 
       const bed = new THREE.Mesh(
         new THREE.BoxGeometry(span.width, bedThickness, segLen + 0.4),
@@ -2207,7 +2356,7 @@ export function buildViewpointExitPaths(
 
       if (span.details !== 'none') {
         const edgeMat = new THREE.MeshStandardMaterial({
-          color: baseBorderColor.clone().lerp(horizonColor, span.fogMix),
+          color: segBorderColor.clone().lerp(horizonColor, span.fogMix),
           roughness: 0.9,
           metalness: 0.03,
           polygonOffset: true,
@@ -2215,7 +2364,7 @@ export function buildViewpointExitPaths(
           polygonOffsetUnits: -1,
         });
 
-        if (isWoodBoardwalk) {
+        if (segIsWoodBoardwalk) {
           // Passerella costiera con traverse e pali di sostegno sull'acqua
           const plankStep = span.details === 'full' ? 0.85 : 1.75;
           for (let r = span.startR + 0.5; r <= span.endR - 0.5; r += plankStep) {
@@ -2434,6 +2583,22 @@ export function buildDecorativeAnimations(
     smokePuffs.push({ mesh: puff, offset: s / 5 });
   }
 
+  // 5. Nuvole diurne morbide che scorrono lentamente nel cielo
+  const skyCfg = getAtmosphereConfig(theme, placeId);
+  const cloudBottomTint = new THREE.Color(skyCfg.skyHorizonHex).lerp(new THREE.Color(0xcbdff2), 0.55).getHex();
+  const clouds = buildDriftingCloudsLayer(`${placeId ?? theme}:${seed}`, {
+    count: 14,
+    radiusMin: 40,
+    radiusMax: 68,
+    heightMin: 16,
+    heightMax: 30,
+    baseScale: 1.25,
+    topColorHex: 0xfdfeff,
+    bottomColorHex: cloudBottomTint,
+    opacity: 0.86,
+  });
+  group.add(clouds.group);
+
   let enabled = true;
   let currentQuality: QualityTier = 'high';
 
@@ -2461,7 +2626,9 @@ export function buildDecorativeAnimations(
       applyVisibility();
     },
     update: (dtSeconds: number, elapsedSeconds: number, quality: QualityTier) => {
-      if (!enabled || quality === 'low') return;
+      if (!enabled) return;
+      clouds.update(elapsedSeconds);
+      if (quality === 'low') return;
       const dt = Math.min(0.1, Math.max(0.001, dtSeconds));
 
       for (const b of banners) {

@@ -40,7 +40,7 @@ export function scoreItalianVoice(
     score += 100;
   }
   if (/google/i.test(name)) {
-    score += 60;
+    score += 160;
   }
   if (KNOWN_ITALIAN_NAMES_REGEX.test(name)) {
     score += 35;
@@ -52,6 +52,32 @@ export function scoreItalianVoice(
     score += 5;
   }
   return score;
+}
+
+function pickPreferredGoogleItalianVoice(
+  italianVoices: SpeechSynthesisVoice[],
+  preferredPattern?: string,
+  gender?: VoiceGenderHint
+): SpeechSynthesisVoice | null {
+  const googleVoices = italianVoices.filter((v) => /google/i.test(v.name || ''));
+  if (googleVoices.length === 0) return null;
+
+  const naturalGoogle = googleVoices.filter((v) =>
+    /natural|neural|wavenet|online|premium|enhanced|studio/i.test(v.name || '')
+  );
+  const pool = naturalGoogle.length > 0 ? naturalGoogle : googleVoices;
+
+  if (preferredPattern && preferredPattern.includes('google')) {
+    const exactMatch = pool.find((v) => (v.name || '').toLowerCase().includes(preferredPattern));
+    if (exactMatch) return exactMatch;
+  }
+
+  if (gender && gender !== 'neutral') {
+    const genderMatch = pool.find((v) => inferItalianVoiceGender(v) === gender);
+    if (genderMatch) return genderMatch;
+  }
+
+  return pool[0] ?? null;
 }
 export function isHighQualityItalianVoice(
   voice: Pick<SpeechSynthesisVoice, 'name' | 'localService'>
@@ -183,11 +209,9 @@ export function assignVoicesToCharacters(
   for (const profile of unassigned) {
     const unusedPool = italianVoices.filter((v) => (usageCount.get(getVoiceKey(v)) ?? 0) === 0);
     const firstPref = profile.preferredVoices?.[0]?.trim().toLowerCase() ?? '';
-    const googlePreferred =
-      firstPref.includes('google')
-        ? italianVoices.find((v) => (v.name || '').toLowerCase().includes(firstPref)) ??
-          italianVoices.find((v) => /google/i.test(v.name || ''))
-        : undefined;
+    const googlePreferred = firstPref.includes('google')
+      ? pickPreferredGoogleItalianVoice(italianVoices, firstPref, profile.gender)
+      : null;
     if (googlePreferred && profile.voiceId) {
       assignments.set(profile.voiceId, googlePreferred);
       usageCount.set(
@@ -271,7 +295,17 @@ export function getPrincipalVoiceStatus(
     used.add(key);
   }
 
-  const hasSharedVoices = availableCount > 0 && (availableCount < requiredCount || hasDuplicate);
+  const allUsingGoogleDefault =
+    principalIds.length > 0 &&
+    principalIds.every((id) => {
+      const v = assignments.get(id);
+      return Boolean(v && /google/i.test(v.name || ''));
+    });
+
+  const hasSharedVoices =
+    availableCount > 0 &&
+    !allUsingGoogleDefault &&
+    (availableCount < requiredCount || hasDuplicate);
   return {
     availableCount,
     requiredCount,
@@ -341,7 +375,15 @@ export function resetSpeechUnlockForTests(): void {
   userActivatedSpeech = false;
 }
 
+let entryNarrationSeq = 0;
+let entryNarrationTimer: number | null = null;
+
 export function stopSpeech(): void {
+  entryNarrationSeq += 1;
+  if (entryNarrationTimer !== null && typeof window !== 'undefined') {
+    window.clearTimeout(entryNarrationTimer);
+    entryNarrationTimer = null;
+  }
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
   try {
     window.speechSynthesis.cancel();
@@ -469,10 +511,7 @@ export function speakEntryNarration(
     const explicitKey = options?.userAssignments?.narratore;
     const explicitVoice = findVoiceByKey(italianVoices, explicitKey);
     const googleNaturalVoice =
-      italianVoices.find(
-        (v) => /google/i.test(v.name || '') && inferItalianVoiceGender(v) === 'female'
-      ) ??
-      italianVoices.find((v) => /google/i.test(v.name || '')) ??
+      pickPreferredGoogleItalianVoice(italianVoices, 'google', 'female') ??
       italianVoices.find((v) => inferItalianVoiceGender(v) === 'female') ??
       italianVoices[0] ??
       null;
@@ -480,21 +519,50 @@ export function speakEntryNarration(
 
     const spokenText = prepareTextForSpeech(text);
     if (!spokenText) return false;
-    synth.cancel();
-    const utterance = new SpeechSynthesisUtterance(spokenText);
-    if (chosenVoice) {
-      utterance.voice = chosenVoice;
-      utterance.lang = chosenVoice.lang || 'it-IT';
+
+    const seq = ++entryNarrationSeq;
+    if (entryNarrationTimer !== null) {
+      window.clearTimeout(entryNarrationTimer);
+      entryNarrationTimer = null;
+    }
+
+    const wasBusy = Boolean(synth.speaking || synth.pending);
+    if (wasBusy) {
+      synth.cancel();
+    }
+
+    const dispatchSpeak = () => {
+      if (seq !== entryNarrationSeq) return;
+      const utterance = new SpeechSynthesisUtterance(spokenText);
+      if (chosenVoice) {
+        utterance.voice = chosenVoice;
+        utterance.lang = chosenVoice.lang || 'it-IT';
+      } else {
+        utterance.lang = 'it-IT';
+      }
+      utterance.rate = clampVoiceRate(options?.rate ?? effectiveProfile.rate, effectiveProfile.rate);
+      utterance.pitch = clampVoicePitch(options?.pitch ?? effectiveProfile.pitch, effectiveProfile.pitch);
+      if (options?.onEnd) {
+        const done = () => {
+          if (seq === entryNarrationSeq) {
+            options.onEnd?.();
+          }
+        };
+        utterance.onend = done;
+        utterance.onerror = done;
+      }
+      synth.speak(utterance);
+    };
+
+    if (wasBusy) {
+      // Breve attesa per evitare la doppia riproduzione dopo cancel() con voci Google remote
+      entryNarrationTimer = window.setTimeout(() => {
+        entryNarrationTimer = null;
+        dispatchSpeak();
+      }, 60);
     } else {
-      utterance.lang = 'it-IT';
+      dispatchSpeak();
     }
-    utterance.rate = clampVoiceRate(options?.rate ?? effectiveProfile.rate, effectiveProfile.rate);
-    utterance.pitch = clampVoicePitch(options?.pitch ?? effectiveProfile.pitch, effectiveProfile.pitch);
-    if (options?.onEnd) {
-      utterance.onend = options.onEnd;
-      utterance.onerror = options.onEnd;
-    }
-    synth.speak(utterance);
     return true;
   } catch {
     return false;

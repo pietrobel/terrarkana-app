@@ -35,6 +35,12 @@ import { getPreloadedSpriteImage, preloadSpriteImage } from '../spriteRegistry.t
 import { hasCharacter3DModel, loadNormalizedCharacterModel } from '../modelRegistry.ts';
 import { resolveExpectedModelFilename } from '../data/panorama360.ts';
 import { buildPlaceIdentityArchitecture } from './placeLandmarks.ts';
+import {
+  buildUnifiedGameCharacter3D,
+  hasProceduralStudioModel,
+  isCharacterAppliedToGame,
+  resolveStudioCharacterId,
+} from '../characterStudioBridge.ts';
 
 export interface InteractionMetadata {
   kind: 'object' | 'exit';
@@ -399,6 +405,7 @@ export function buildEnvironmentShell(
     const tx = Math.cos(angle) * radius;
     const tz = Math.sin(angle) * radius;
     if (isSanctuariumDock && tz < 1.5) continue;
+    if (spec?.placeId === 'sanctuarium_numerorum' && tz < -6.5 && tx < 4.5) continue;
     if (spec) {
       const ldx = tx - spec.landmarkPosition[0];
       const ldz = tz - spec.landmarkPosition[2];
@@ -1091,11 +1098,24 @@ export function buildInteractiveObject(
 
     const expectedModel = resolveExpectedModelFilename(obj);
     const hasConfigured3DModel = Boolean(expectedModel && hasCharacter3DModel(expectedModel));
+    const charLookupKey = obj.characterId || obj.spritePath || obj.name;
+    const studioCharId = resolveStudioCharacterId(charLookupKey);
+    const hasStudioOverride = Boolean(studioCharId && isCharacterAppliedToGame(studioCharId));
+    const canMountProceduralStudio =
+      typeof document !== 'undefined' && hasProceduralStudioModel(charLookupKey);
+    const shouldUseProceduralStudio =
+      canMountProceduralStudio && (hasStudioOverride || !hasConfigured3DModel);
     const awaitingManifest = !manifestReady && Boolean(obj.spritePath);
-    const awaitingSpriteLoad = !hasConfigured3DModel && hasSpriteFile && !initialTex;
+    const awaitingSpriteLoad =
+      !shouldUseProceduralStudio && !hasConfigured3DModel && hasSpriteFile && !initialTex;
     const showPlaceholderImmediately =
-      !hasConfigured3DModel && !initialTex && !awaitingManifest && !awaitingSpriteLoad;
-    const initialVisualVisible = hasConfigured3DModel || Boolean(initialTex) || showPlaceholderImmediately;
+      !shouldUseProceduralStudio &&
+      !hasConfigured3DModel &&
+      !initialTex &&
+      !awaitingManifest &&
+      !awaitingSpriteLoad;
+    const initialVisualVisible =
+      shouldUseProceduralStudio || hasConfigured3DModel || Boolean(initialTex) || showPlaceholderImmediately;
 
     // Ombra di contatto morbida a terra per ancorare lo sprite al suolo 3D
     const contactShadow = new THREE.Mesh(
@@ -1301,8 +1321,36 @@ export function buildInteractiveObject(
       }
     }
 
-    // Se esiste il modello 3D in assets/models/<nome>.glb lo carica e normalizza l'altezza dalla stessa tabella dello sprite
-    if (expectedModel && hasConfigured3DModel) {
+    // Usa il modello 3D procedurale unificato dello Studio quando applicato dall'utente
+    // oppure quando manca il file .glb statico (coprendo così tutti i 13 personaggi canonici)
+    let mountedProceduralStudio = false;
+    if (shouldUseProceduralStudio) {
+      const builtStudio = buildUnifiedGameCharacter3D(charLookupKey, CHAR_HEIGHT, maxAnisotropy);
+      if (builtStudio) {
+        mountedProceduralStudio = true;
+        billboardGroup.visible = false;
+        baseDisc.visible = false;
+        contactShadow.visible = true;
+        hoverRing.visible = true;
+        builtStudio.group.traverse((child) => {
+          const mesh = child as THREE.Mesh;
+          if (mesh.isMesh) {
+            mesh.userData.interaction = root.userData.interaction;
+            mesh.userData.sharedModelResource = true;
+            hitMeshes.push(mesh);
+          }
+        });
+        root.add(builtStudio.group);
+        root.userData.uses3DModel = true;
+        root.userData.usesStudio3DModel = true;
+        root.userData.animationMixer = builtStudio.mixer;
+        root.userData.disposeStudioModel = builtStudio.dispose;
+        root.userData.modelPath = `studio-3d://${builtStudio.studioId}`;
+      }
+    }
+
+    // Se non è stato montato un modello procedurale ed esiste il modello 3D statico .glb lo carica
+    if (!mountedProceduralStudio && expectedModel && hasConfigured3DModel) {
       billboardGroup.visible = false;
       baseDisc.visible = false;
       void loadNormalizedCharacterModel(expectedModel, CHAR_HEIGHT).then((modelGroup) => {

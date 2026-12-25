@@ -848,28 +848,60 @@ function addSculptedFaceV2(
     headGroup.add(brow);
   }
 
-  // Sculpted Cupid's bow upper lip + fuller lower lip + dark inner lip parting line
+  // Sample exact front skull surface Z in headGroup-local space so lips stay flush from every profile angle
+  const skullMesh = headGroup.getObjectByName('face_skin') as THREE.Mesh | undefined;
+  const mouthRay = new THREE.Raycaster();
+  const mouthOrigin = new THREE.Vector3();
+  const mouthDir = new THREE.Vector3(0, 0, -1);
+  const mouthLocalHit = new THREE.Vector3();
+  const invHeadMat = new THREE.Matrix4();
+  if (skullMesh) {
+    headGroup.updateMatrixWorld(true);
+    invHeadMat.copy(headGroup.matrixWorld).invert();
+  }
+  const sampleSkullFrontZ = (lx: number, ly: number, fallbackZ: number): number => {
+    if (!skullMesh) return fallbackZ;
+    mouthOrigin.set(lx, ly, 0.35).applyMatrix4(headGroup.matrixWorld);
+    mouthDir.set(0, 0, -1).transformDirection(headGroup.matrixWorld).normalize();
+    mouthRay.set(mouthOrigin, mouthDir);
+    mouthRay.near = 0.01;
+    mouthRay.far = 0.5;
+    const hits = mouthRay.intersectObject(skullMesh, false);
+    if (hits.length === 0) return fallbackZ;
+    mouthLocalHit.copy(hits[0].point).applyMatrix4(invHeadMat);
+    return mouthLocalHit.z;
+  };
+
+  // Sculpted Cupid's bow upper lip + fuller lower lip + dark inner lip parting line anchored directly onto the skin surface
   const mouthGroup = new THREE.Group();
   mouthGroup.name = 'mouth';
-  const mw = fem ? 0.027 : 0.031;
+  const mw = fem ? 0.0255 : 0.0295;
   const mouthY = -0.055;
-  const mouthZ = 0.133;
+  const fallbackMouthZ = fem ? 0.118 : 0.132;
+  const cornerSink = -0.0046;
+  const upperLift = fem ? -0.0004 : -0.0006;
+  const lowerLift = fem ? 0.0 : -0.0003;
+  const partLift = -0.0002;
+
+  const lipPt = (lx: number, ly: number, zOff: number) =>
+    new THREE.Vector3(lx, ly, sampleSkullFrontZ(lx, ly, fallbackMouthZ) + zOff);
+
   const upperLipCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(-mw, mouthY + 0.0022, mouthZ - 0.008),
-    new THREE.Vector3(-mw * 0.34, mouthY + 0.0068, mouthZ + 0.0058),
-    new THREE.Vector3(0, mouthY + 0.0036, mouthZ + 0.0068),
-    new THREE.Vector3(mw * 0.34, mouthY + 0.0068, mouthZ + 0.0058),
-    new THREE.Vector3(mw, mouthY + 0.0022, mouthZ - 0.008),
+    lipPt(-mw, mouthY + 0.0018, cornerSink),
+    lipPt(-mw * 0.38, mouthY + 0.0056, upperLift),
+    lipPt(0, mouthY + 0.003, upperLift + 0.0002),
+    lipPt(mw * 0.38, mouthY + 0.0056, upperLift),
+    lipPt(mw, mouthY + 0.0018, cornerSink),
   ]);
   const lowerLipCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(-mw * 0.9, mouthY + 0.001, mouthZ - 0.008),
-    new THREE.Vector3(0, mouthY - 0.0072, mouthZ + 0.0066),
-    new THREE.Vector3(mw * 0.9, mouthY + 0.001, mouthZ - 0.008),
+    lipPt(-mw * 0.9, mouthY + 0.0008, cornerSink),
+    lipPt(0, mouthY - 0.006, lowerLift),
+    lipPt(mw * 0.9, mouthY + 0.0008, cornerSink),
   ]);
   const partCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(-mw * 0.94, mouthY + 0.0015, mouthZ - 0.007),
-    new THREE.Vector3(0, mouthY - 0.0014, mouthZ + 0.0074),
-    new THREE.Vector3(mw * 0.94, mouthY + 0.0015, mouthZ - 0.007),
+    lipPt(-mw * 0.92, mouthY + 0.0012, cornerSink * 0.7),
+    lipPt(0, mouthY - 0.0012, partLift),
+    lipPt(mw * 0.92, mouthY + 0.0012, cornerSink * 0.7),
   ]);
   mouthGroup.add(
     new THREE.Mesh(
@@ -877,7 +909,7 @@ function addSculptedFaceV2(
         upperLipCurve,
         q.browTub,
         q.browRad,
-        (t) => (fem ? 0.005 : isShadowFace ? 0.003 : 0.0044) * (0.35 + 0.72 * Math.sin(t * Math.PI)),
+        (t) => (fem ? 0.0044 : isShadowFace ? 0.003 : 0.004) * (0.35 + 0.72 * Math.sin(t * Math.PI)),
       ),
       isShadowFace ? mats.shadowVoid : mats.mouth,
     ),
@@ -888,7 +920,7 @@ function addSculptedFaceV2(
         lowerLipCurve,
         q.browTub,
         q.browRad,
-        (t) => (fem ? 0.0058 : isShadowFace ? 0.0034 : 0.0051) * (0.32 + 0.78 * Math.sin(t * Math.PI)),
+        (t) => (fem ? 0.0049 : isShadowFace ? 0.0032 : 0.0044) * (0.32 + 0.78 * Math.sin(t * Math.PI)),
       ),
       isShadowFace ? mats.shadowVoid : mats.mouth,
     ),
@@ -965,46 +997,156 @@ function addSculptedFaceV2(
   }
 }
 
+function skullLatheRadiusAtY(y: number, feminine: boolean): number {
+  const w = feminine ? 0.93 : 1.01;
+  const jaw = feminine ? 0.67 : 0.84;
+  const chinW = feminine ? 0.034 : 0.05;
+  const pts: Array<[number, number]> = [
+    [-0.148, 0.0],
+    [-0.138, chinW],
+    [-0.098, 0.095 * jaw],
+    [-0.038, 0.128 * w],
+    [0.028, 0.144 * w],
+    [0.096, 0.146 * w],
+    [0.148, 0.124 * w],
+    [0.178, 0.072 * w],
+    [0.188, 0.0],
+  ];
+  if (y <= pts[0][0]) return 0;
+  if (y >= pts[pts.length - 1][0]) return 0;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const [y0, r0] = pts[i];
+    const [y1, r1] = pts[i + 1];
+    if (y >= y0 && y <= y1) {
+      const t = (y - y0) / (y1 - y0);
+      return THREE.MathUtils.lerp(r0, r1, t);
+    }
+  }
+  return 0;
+}
+
+function pushPointOutsideSkull(
+  x: number,
+  y: number,
+  z: number,
+  feminine: boolean,
+  clearance = 0.014,
+): [number, number, number] {
+  // Guarantee top dome strictly floats above the cranial vertex (y = 0.188)
+  const rApprox = Math.hypot(x, z);
+  const topR = (feminine ? 0.93 : 1.01) * 0.125;
+  if (y > 0.13 && rApprox < topR) {
+    const domeFactor = Math.cos(Math.min(1, rApprox / topR) * (Math.PI / 2));
+    const minTopY = 0.188 + clearance + domeFactor * 0.012;
+    if (y < minTopY) {
+      y = minTopY;
+    }
+  }
+  const baseR = skullLatheRadiusAtY(y, feminine);
+  if (baseR <= 0.005) return [x, y, z];
+
+  // Match createSculptedHeadV2 exact anisotropic scaling & occiput/brow bumps
+  const rxSkull = baseR * 0.96;
+  const backExtra = z < 0 ? 0.016 * Math.exp(-Math.pow((y - 0.068) / 0.068, 2)) : 0;
+  const browExtra =
+    z > 0 && y > 0.05 && y < 0.1
+      ? (feminine ? 0.007 : 0.013) * Math.exp(-Math.pow((y - 0.074) / 0.02, 2))
+      : 0;
+  const rzSkull = baseR * 1.06 + backExtra + browExtra;
+
+  const rxTarget = rxSkull + clearance;
+  const rzTarget = rzSkull + clearance;
+  const nx = x / Math.max(0.015, rxTarget);
+  const nz = z / Math.max(0.015, rzTarget);
+  const dist = Math.hypot(nx, nz);
+  if (dist > 0.0001 && dist < 1.0) {
+    const scale = 1.0 / dist;
+    return [x * scale, y, z * scale];
+  }
+  return [x, y, z];
+}
+
 function addSculptedHairV2(
   headGroup: THREE.Group,
   customization: CharacterCustomization,
   mats: CharacterMaterialSet,
   q: QualityConfig,
+  feminine = false,
 ) {
   const hairGroup = new THREE.Group();
   hairGroup.name = 'hairGroup';
+  const skullW = feminine ? 0.93 : 1.01;
+  const wearingFullHood =
+    Boolean(customization.showHeadwear) &&
+    (customization.headwear === 'deep_hood' || customization.headwear === 'alchemist_hood');
+  const wearingCoveringHat =
+    Boolean(customization.showHeadwear) &&
+    (customization.headwear === 'sailor_cap' ||
+      customization.headwear === 'canvas_hat' ||
+      customization.headwear === 'scholar_beret' ||
+      customization.headwear === 'lighthouse_cap' ||
+      customization.headwear === 'merchant_hat' ||
+      customization.headwear === 'traveler_hat' ||
+      customization.headwear === 'captain_helm' ||
+      customization.headwear === 'healer_veil' ||
+      customization.headwear === 'forge_bandana');
 
-  // Watertight sculpted cranial hair cap strictly clamped ABOVE eyes & eyebrows in front (zero clipping)
-  const capSegU = Math.max(18, q.hairCapSegs + 6);
-  const capSegV = Math.max(12, Math.round(q.hairCapSegs * 0.85));
+  // If wearing a deep hood (Viandante Grigio), keep hair neatly tucked inside the hood cavity
+  // so strands never poke through the cloth shell while still closing any dark nape gaps.
+  if (wearingFullHood) {
+    const innerCapGeo = new THREE.SphereGeometry(0.148 * skullW, Math.max(14, q.hairCapSegs), Math.max(10, Math.round(q.hairCapSegs * 0.7)));
+    innerCapGeo.scale(0.98, 1.04, 1.06);
+    const innerCap = new THREE.Mesh(innerCapGeo, mats.hair);
+    innerCap.name = 'hair_crown_cap';
+    innerCap.position.set(0, 0.044, -0.016);
+    hairGroup.add(innerCap);
+    headGroup.add(hairGroup);
+    return;
+  }
+
+  // Watertight sculpted cranial hair cap mathematically pushed STRICTLY outside skull surface
+  // (tucked snugly beneath the brim when wearing a hat/cap/helm/beret so hair never pokes through!)
+  const capSegU = Math.max(22, q.hairCapSegs + 10);
+  const capSegV = Math.max(14, Math.round(q.hairCapSegs * 0.95));
   const capGeo = new THREE.SphereGeometry(
-    0.156,
+    (wearingCoveringHat ? 0.156 : 0.168) * skullW,
     capSegU,
     capSegV,
     0,
     Math.PI * 2,
     0,
-    Math.PI * 0.66,
+    Math.PI * 0.68,
   );
-  const capOffsetY = 0.044;
-  const capOffsetZ = -0.024;
+  const capOffsetY = wearingCoveringHat ? 0.032 : 0.042;
+  const capOffsetZ = wearingCoveringHat ? -0.004 : -0.008;
   const cPos = capGeo.getAttribute('position') as THREE.BufferAttribute;
   for (let i = 0; i < cPos.count; i++) {
-    let x = cPos.getX(i) * 1.015;
-    let y = cPos.getY(i) * 1.04;
-    let z = cPos.getZ(i) * 1.045;
-    const headY = y + capOffsetY;
-    const headZ = z + capOffsetZ;
-    // Across the front forehead face zone, guarantee hairline stays strictly >= 0.106 (well above brows 0.072 & eyes 0.036)
-    const frontMask = THREE.MathUtils.clamp((headZ - 0.025) / 0.075, 0, 1);
-    const centerMask = THREE.MathUtils.clamp(1.25 - Math.abs(x) / 0.125, 0, 1);
-    const minHairY = 0.106 + frontMask * centerMask * 0.014;
+    let x = cPos.getX(i) * (wearingCoveringHat ? 0.97 : 1.01);
+    let y = cPos.getY(i) * (wearingCoveringHat ? 0.78 : 1.05);
+    let z = cPos.getZ(i) * (wearingCoveringHat ? 1.02 : 1.1);
+    let headY = y + capOffsetY;
+    let headZ = z + capOffsetZ;
+
+    // Keep front forehead hairline gracefully above eyebrows (brows 0.072, eyes 0.036)
+    const frontMask = THREE.MathUtils.clamp((headZ - 0.028) / 0.078, 0, 1);
+    const centerMask = THREE.MathUtils.clamp(1.22 - Math.abs(x) / (0.125 * skullW), 0, 1);
+    const minHairY = 0.104 + frontMask * centerMask * 0.018;
     if (frontMask > 0 && headY < minHairY) {
-      const nextHeadY = THREE.MathUtils.lerp(headY, minHairY, frontMask);
-      y = nextHeadY - capOffsetY;
+      headY = THREE.MathUtils.lerp(headY, minHairY, frontMask);
     }
-    // Keep sides neatly behind the outer eye corner while staying wider than skull skin
-    cPos.setXYZ(i, x, y, z);
+
+    if (wearingCoveringHat) {
+      // Strictly tuck crown & upper sides below the hat interior ceiling (y <= 0.124)
+      if (headY > 0.124) {
+        headY = 0.124;
+      }
+      const [ox, oy, oz] = pushPointOutsideSkull(x, headY, headZ, feminine, 0.006);
+      cPos.setXYZ(i, ox * 0.985, Math.min(0.124, oy) - capOffsetY, oz * 0.985 - capOffsetZ);
+    } else {
+      // Guarantee ZERO skull-skin poking through the hair cap from ANY angle
+      const [ox, oy, oz] = pushPointOutsideSkull(x, headY, headZ, feminine, 0.015);
+      cPos.setXYZ(i, ox, oy - capOffsetY, oz - capOffsetZ);
+    }
   }
   capGeo.computeVertexNormals();
   const cap = new THREE.Mesh(capGeo, mats.hair);
@@ -1013,52 +1155,90 @@ function addSculptedHairV2(
   hairGroup.add(cap);
 
   // Solid rear occipital shell closing 100% of back-of-head & behind-ears gaps (zero bald holes)
-  const rearShellGeo = new THREE.SphereGeometry(0.146, Math.max(14, capSegU - 4), Math.max(10, capSegV - 2));
-  rearShellGeo.scale(1.01, 1.08, 0.92);
+  const rearShellGeo = new THREE.SphereGeometry(
+    (wearingCoveringHat ? 0.146 : 0.156) * skullW,
+    Math.max(18, capSegU - 2),
+    Math.max(12, capSegV - 2),
+  );
+  const rearOffsetY = wearingCoveringHat ? 0.01 : 0.022;
+  const rearOffsetZ = wearingCoveringHat ? -0.044 : -0.056;
+  const rPos = rearShellGeo.getAttribute('position') as THREE.BufferAttribute;
+  for (let i = 0; i < rPos.count; i++) {
+    const rx = rPos.getX(i) * (wearingCoveringHat ? 0.96 : 1.02);
+    const ry = rPos.getY(i) * (wearingCoveringHat ? 0.98 : 1.1);
+    const rz = rPos.getZ(i) * (wearingCoveringHat ? 0.88 : 0.96);
+    let headY = ry + rearOffsetY;
+    const headZ = rz + rearOffsetZ;
+    // Only keep the rear/side shell behind the cheek plane so it never pokes through the face
+    if (headZ > 0.015) {
+      rPos.setXYZ(i, rx * 0.85, ry, 0.015 - rearOffsetZ);
+      continue;
+    }
+    if (wearingCoveringHat && headY > 0.118) {
+      headY = 0.118;
+    }
+    const [ox, oy, oz] = pushPointOutsideSkull(rx, headY, headZ, feminine, wearingCoveringHat ? 0.008 : 0.014);
+    const tuckBack = wearingCoveringHat && headY > 0.075 ? 0.93 : 1.0;
+    rPos.setXYZ(i, ox * tuckBack, oy - rearOffsetY, oz * tuckBack - rearOffsetZ);
+  }
+  rearShellGeo.computeVertexNormals();
   const rearShell = new THREE.Mesh(rearShellGeo, mats.hair);
   rearShell.name = 'hair_rear_shell';
-  rearShell.position.set(0, 0.008, -0.062);
+  rearShell.position.set(0, rearOffsetY, rearOffsetZ);
   hairGroup.add(rearShell);
 
-  // Seamless overlapping rear nape locks curving cleanly along the back of the head
-  const napeCount = Math.max(7, Math.round(q.hairStrandCount * 0.72));
+  // Seamless overlapping rear nape locks curving cleanly strictly outside the occiput
+  const napeCount = Math.max(8, Math.round(q.hairStrandCount * 0.8));
   for (let i = 0; i < napeCount; i++) {
     const t = napeCount === 1 ? 0 : (i / (napeCount - 1)) * 2 - 1;
-    const x = t * 0.108;
-    const zBack = -0.108 - (1 - Math.abs(t)) * 0.044;
+    const x = t * 0.118 * skullW;
+    const zBack = -0.132 * skullW - (1 - Math.abs(t)) * (wearingCoveringHat ? 0.022 : 0.044);
+    const topY = wearingCoveringHat ? 0.088 : 0.105;
+    const p0 = pushPointOutsideSkull(x * 0.94, topY, zBack + 0.01, feminine, wearingCoveringHat ? 0.01 : 0.018);
+    const p1 = pushPointOutsideSkull(x * 1.02, -0.005, zBack - (wearingCoveringHat ? 0.004 : 0.012), feminine, wearingCoveringHat ? 0.012 : 0.018);
+    const p2 = pushPointOutsideSkull(x * 0.9, -0.095, zBack + 0.004, feminine, wearingCoveringHat ? 0.012 : 0.016);
     const curve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(x * 0.92, 0.095, zBack + 0.012),
-      new THREE.Vector3(x, -0.008, zBack - 0.01),
-      new THREE.Vector3(x * 0.92, -0.098, zBack + 0.008),
+      new THREE.Vector3(...p0),
+      new THREE.Vector3(...p1),
+      new THREE.Vector3(...p2),
     ]);
     hairGroup.add(
-      new THREE.Mesh(new THREE.TubeGeometry(curve, q.hairTub, 0.034, q.hairRad, false), mats.hair),
+      new THREE.Mesh(new THREE.TubeGeometry(curve, q.hairTub, wearingCoveringHat ? 0.028 : 0.036, q.hairRad, false), mats.hair),
     );
   }
 
-  // Smooth sideburn/temple framing tucked cleanly behind the eye & cheekbone plane (never near eyes)
+  // Smooth sideburn/temple framing tucked cleanly outside the skull & behind outer eye corners
   for (const side of [-1, 1]) {
+    const topY = wearingCoveringHat ? 0.102 : 0.118;
+    const p0 = pushPointOutsideSkull(side * 0.138 * skullW, topY, 0.036, feminine, wearingCoveringHat ? 0.01 : 0.018);
+    const p1 = pushPointOutsideSkull(side * 0.156 * skullW, 0.056, 0.012, feminine, wearingCoveringHat ? 0.012 : 0.018);
+    const p2 = pushPointOutsideSkull(side * 0.154 * skullW, -0.014, -0.012, feminine, wearingCoveringHat ? 0.012 : 0.016);
     const lock = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(side * 0.122, 0.116, 0.026),
-      new THREE.Vector3(side * 0.144, 0.064, 0.008),
-      new THREE.Vector3(side * 0.142, -0.012, -0.012),
+      new THREE.Vector3(...p0),
+      new THREE.Vector3(...p1),
+      new THREE.Vector3(...p2),
     ]);
     hairGroup.add(
-      new THREE.Mesh(new THREE.TubeGeometry(lock, q.hairTub, 0.022, q.hairRad, false), mats.hair),
+      new THREE.Mesh(new THREE.TubeGeometry(lock, q.hairTub, wearingCoveringHat ? 0.02 : 0.024, q.hairRad, false), mats.hair),
     );
   }
 
-  // Smooth high crown hairline arch resting cleanly above eyebrows and goggles (no loose hairs over forehead)
-  const crestArch = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(-0.126, 0.112, 0.032),
-    new THREE.Vector3(-0.072, 0.156, 0.088),
-    new THREE.Vector3(0, 0.172, 0.102),
-    new THREE.Vector3(0.072, 0.156, 0.088),
-    new THREE.Vector3(0.126, 0.112, 0.032),
-  ]);
-  hairGroup.add(
-    new THREE.Mesh(new THREE.TubeGeometry(crestArch, Math.max(12, q.hairTub + 4), 0.025, q.hairRad, false), mats.hair),
-  );
+  // Smooth sculpted crown hairline arch resting cleanly OUTSIDE the forehead (suppressed when wearing a hat)
+  if (!wearingCoveringHat) {
+    const crestArchPts = [
+      pushPointOutsideSkull(-0.136 * skullW, 0.114, 0.038, feminine, 0.02),
+      pushPointOutsideSkull(-0.08 * skullW, 0.158, 0.102 * skullW, feminine, 0.022),
+      pushPointOutsideSkull(0, 0.178, 0.122 * skullW, feminine, 0.024),
+      pushPointOutsideSkull(0.08 * skullW, 0.158, 0.102 * skullW, feminine, 0.022),
+      pushPointOutsideSkull(0.136 * skullW, 0.114, 0.038, feminine, 0.02),
+    ].map((p) => new THREE.Vector3(...p));
+    hairGroup.add(
+      new THREE.Mesh(
+        new THREE.TubeGeometry(new THREE.CatmullRomCurve3(crestArchPts), Math.max(14, q.hairTub + 6), 0.027, q.hairRad, false),
+        mats.hair,
+      ),
+    );
+  }
 
   switch (customization.hairStyle) {
     case 'ponytail': {
@@ -1142,38 +1322,40 @@ function addSculptedHairV2(
     case 'scholar_gray':
     case 'astronomer_long':
     case 'serene_long': {
-      const longCount = Math.max(7, q.hairStrandCount);
+      const longCount = Math.max(8, q.hairStrandCount);
       for (let i = 0; i < longCount; i++) {
         const t = (i / (longCount - 1)) * 2 - 1;
         const angle = t * 1.48;
-        const x = Math.sin(angle) * 0.145;
-        const z = -Math.cos(angle) * 0.145 - 0.02;
+        const x = Math.sin(angle) * 0.162 * skullW;
+        const z = -Math.cos(angle) * 0.162 * skullW - 0.02;
+        const p0 = pushPointOutsideSkull(x * 0.94, 0.115, z, feminine, 0.018);
         const curve = new THREE.CatmullRomCurve3([
-          new THREE.Vector3(x * 0.92, 0.1, z),
-          new THREE.Vector3(x * 1.06, -0.06, z - 0.02),
-          new THREE.Vector3(x * 1.1, -0.24, z - 0.01),
+          new THREE.Vector3(...p0),
+          new THREE.Vector3(x * 1.07, -0.055, z - 0.024),
+          new THREE.Vector3(x * 1.11, -0.24, z - 0.012),
           new THREE.Vector3(x * 1.05, -0.35, z + 0.015),
         ]);
         hairGroup.add(
-          new THREE.Mesh(new THREE.TubeGeometry(curve, q.hairTub, 0.026, q.hairRad, false), mats.hair),
+          new THREE.Mesh(new THREE.TubeGeometry(curve, q.hairTub, 0.028, q.hairRad, false), mats.hair),
         );
       }
       break;
     }
     case 'curly': {
-      // Sculpted coiled curl clusters clearly framing crown, sides, and back without covering the face
-      const curlCount = Math.max(14, q.hairStrandCount * 2);
+      // Sculpted coiled curl clusters clearly framing crown, sides, and back outside skull radius
+      const curlCount = Math.max(16, q.hairStrandCount * 2);
       for (let i = 0; i < curlCount; i++) {
-        const phi = Math.acos(1 - (2 * (i + 0.5)) / curlCount) * 0.62;
+        const phi = Math.acos(1 - (2 * (i + 0.5)) / curlCount) * 0.64;
         const theta = Math.PI * (1 + Math.sqrt(5)) * i;
-        const rx = 0.158;
-        const ry = 0.165;
-        const rz = 0.168;
-        const cx = Math.sin(phi) * Math.sin(theta) * rx;
-        const cy = 0.055 + Math.cos(phi) * ry;
-        const cz = -0.02 + Math.sin(phi) * Math.cos(theta) * rz;
-        // Keep curls safely away from eyes, nose, cheeks
-        if (cz > 0.065 && cy < 0.11) continue;
+        const rx = 0.172 * skullW;
+        const ry = 0.176;
+        const rz = 0.184 * skullW;
+        let cx = Math.sin(phi) * Math.sin(theta) * rx;
+        let cy = 0.058 + Math.cos(phi) * ry;
+        let cz = -0.014 + Math.sin(phi) * Math.cos(theta) * rz;
+        if (cz > 0.068 && cy < 0.112) continue;
+        if (wearingCoveringHat && cy > 0.102) continue;
+        [cx, cy, cz] = pushPointOutsideSkull(cx, cy, cz, feminine, 0.02);
         const curlPts: THREE.Vector3[] = [];
         for (let k = 0; k <= 5; k++) {
           const a = (k / 5) * Math.PI * 2.2;
@@ -1187,7 +1369,7 @@ function addSculptedHairV2(
         }
         hairGroup.add(
           new THREE.Mesh(
-            new THREE.TubeGeometry(new THREE.CatmullRomCurve3(curlPts), Math.max(6, Math.round(q.hairTub * 0.7)), 0.024, Math.max(5, q.hairRad - 1), false),
+            new THREE.TubeGeometry(new THREE.CatmullRomCurve3(curlPts), Math.max(6, Math.round(q.hairTub * 0.7)), 0.025, Math.max(5, q.hairRad - 1), false),
             mats.hair,
           ),
         );
@@ -1196,48 +1378,51 @@ function addSculptedHairV2(
     }
     case 'wavy_bob':
     case 'wild_ram': {
-      const bobCount = Math.max(8, q.hairStrandCount);
+      const bobCount = Math.max(9, q.hairStrandCount);
       for (let i = 0; i < bobCount; i++) {
         const t = (i / (bobCount - 1)) * 2 - 1;
         const angle = t * 1.55;
-        const x = Math.sin(angle) * 0.148;
-        const z = -Math.cos(angle) * 0.148 - 0.015;
+        const x = Math.sin(angle) * 0.164 * skullW;
+        const z = -Math.cos(angle) * 0.164 * skullW - 0.015;
+        const p0 = pushPointOutsideSkull(x * 0.94, wearingCoveringHat ? 0.095 : 0.112, z, feminine, 0.018);
         const curve = new THREE.CatmullRomCurve3([
-          new THREE.Vector3(x * 0.9, 0.1, z),
-          new THREE.Vector3(x * 1.12, -0.01, z - 0.015),
-          new THREE.Vector3(x * 0.98, -0.14, z + 0.01),
+          new THREE.Vector3(...p0),
+          new THREE.Vector3(x * 1.12, -0.01, z - 0.018),
+          new THREE.Vector3(x * 0.99, -0.14, z + 0.01),
         ]);
         hairGroup.add(
-          new THREE.Mesh(new THREE.TubeGeometry(curve, q.hairTub, 0.027, q.hairRad, false), mats.hair),
+          new THREE.Mesh(new THREE.TubeGeometry(curve, q.hairTub, 0.029, q.hairRad, false), mats.hair),
         );
       }
       break;
     }
     case 'bard_swept':
     case 'runner_spiky': {
+      if (wearingCoveringHat) break;
       for (let i = 0; i < 6; i++) {
         const t = (i / 5) * 2 - 1;
+        const p0 = pushPointOutsideSkull(t * 0.088 * skullW, 0.15, 0.068 * skullW, feminine, 0.02);
         const curve = new THREE.CatmullRomCurve3([
-          new THREE.Vector3(t * 0.08, 0.13, 0.05),
-          new THREE.Vector3(t * 0.11, 0.21, 0.0),
-          new THREE.Vector3(t * 0.12, 0.24, -0.09),
+          new THREE.Vector3(...p0),
+          new THREE.Vector3(t * 0.115 * skullW, 0.23, 0.0),
+          new THREE.Vector3(t * 0.125 * skullW, 0.25, -0.095),
         ]);
         hairGroup.add(
-          new THREE.Mesh(new THREE.TubeGeometry(curve, q.hairTub, 0.023, q.hairRad, false), mats.hair),
+          new THREE.Mesh(new THREE.TubeGeometry(curve, q.hairTub, 0.025, q.hairRad, false), mats.hair),
         );
       }
       break;
     }
     case 'forge_tied': {
       const band = new THREE.Mesh(new THREE.TorusGeometry(0.04, 0.011, 6, 10), mats.boots);
-      band.position.set(0, -0.01, -0.175);
+      band.position.set(0, -0.01, -0.195);
       hairGroup.add(band);
       for (let i = 0; i < 4; i++) {
         const x = (i - 1.5) * 0.018;
         const curve = new THREE.CatmullRomCurve3([
-          new THREE.Vector3(x, 0.0, -0.175),
-          new THREE.Vector3(x * 1.4, -0.1, -0.22),
-          new THREE.Vector3(x * 0.8, -0.2, -0.205),
+          new THREE.Vector3(x, 0.0, -0.195),
+          new THREE.Vector3(x * 1.4, -0.1, -0.235),
+          new THREE.Vector3(x * 0.8, -0.2, -0.22),
         ]);
         hairGroup.add(
           new THREE.Mesh(new THREE.TubeGeometry(curve, q.hairTub, 0.022, q.hairRad, false), mats.hair),
@@ -1246,16 +1431,87 @@ function addSculptedHairV2(
       break;
     }
     case 'neat_short': {
-      // Clean combed short hair hugging crown neatly above brows (Aren)
-      for (let i = 0; i < 7; i++) {
-        const t = (i / 6) * 2 - 1;
+      if (wearingCoveringHat) break;
+      // Sculpted combed short hair strictly OUTSIDE the crown & forehead (Aren) — zero holes/clipping
+      for (let i = 0; i < 9; i++) {
+        const t = (i / 8) * 2 - 1;
+        const xBase = t * 0.105 * skullW;
+        const pBack = pushPointOutsideSkull(xBase * 0.96, 0.165, -0.115 * skullW, feminine, 0.024);
+        const pCrown = pushPointOutsideSkull(xBase, 0.205, -0.015, feminine, 0.026);
+        const pMid = pushPointOutsideSkull(xBase * 0.98 + 0.012, 0.184, 0.085 * skullW, feminine, 0.026);
+        const pFront = pushPointOutsideSkull(xBase * 0.88 + 0.018, 0.132, 0.128 * skullW, feminine, 0.024);
         const curve = new THREE.CatmullRomCurve3([
-          new THREE.Vector3(t * 0.085, 0.165, -0.05),
-          new THREE.Vector3(t * 0.092, 0.156, 0.065),
-          new THREE.Vector3(t * 0.082, 0.118, 0.116),
+          new THREE.Vector3(...pBack),
+          new THREE.Vector3(...pCrown),
+          new THREE.Vector3(...pMid),
+          new THREE.Vector3(...pFront),
         ]);
         hairGroup.add(
-          new THREE.Mesh(new THREE.TubeGeometry(curve, q.hairTub, 0.022, q.hairRad, false), mats.hair),
+          new THREE.Mesh(new THREE.TubeGeometry(curve, q.hairTub + 2, 0.028, q.hairRad, false), mats.hair),
+        );
+      }
+      // Side sweep locks seamlessly bridging temple to crown
+      for (const side of [-1, 1]) {
+        const s0 = pushPointOutsideSkull(side * 0.128 * skullW, 0.168, 0.03, feminine, 0.024);
+        const s1 = pushPointOutsideSkull(side * 0.15 * skullW, 0.108, 0.026, feminine, 0.022);
+        const s2 = pushPointOutsideSkull(side * 0.152 * skullW, 0.042, -0.028, feminine, 0.02);
+        hairGroup.add(
+          new THREE.Mesh(
+            new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(...s0), new THREE.Vector3(...s1), new THREE.Vector3(...s2)]), q.hairTub, 0.024, q.hairRad, false),
+            mats.hair,
+          ),
+        );
+      }
+      break;
+    }
+    case 'hooded_short': {
+      if (wearingCoveringHat) break;
+      // Windswept traveler's dark layered hair for Aurel (hood off) — completely solid, zero holes
+      for (let i = 0; i < 11; i++) {
+        const t = (i / 10) * 2 - 1;
+        const xBase = t * 0.118 * skullW;
+        const p0 = pushPointOutsideSkull(xBase * 0.88, 0.136, 0.115 * skullW, feminine, 0.024);
+        const p1 = pushPointOutsideSkull(xBase * 0.96, 0.198, 0.04 * skullW, feminine, 0.028);
+        const p2 = pushPointOutsideSkull(xBase * 1.02, 0.172, -0.095 * skullW, feminine, 0.026);
+        const p3 = pushPointOutsideSkull(xBase * 0.94, 0.048, -0.158 * skullW, feminine, 0.024);
+        const curve = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(...p0),
+          new THREE.Vector3(...p1),
+          new THREE.Vector3(...p2),
+          new THREE.Vector3(...p3),
+        ]);
+        hairGroup.add(
+          new THREE.Mesh(new THREE.TubeGeometry(curve, q.hairTub + 3, 0.031, q.hairRad, false), mats.hair),
+        );
+      }
+      // Distinct framing side locks swept slightly back (clearly distinguishes Aurel from Aren)
+      for (const side of [-1, 1]) {
+        const f0 = pushPointOutsideSkull(side * 0.118 * skullW, 0.152, 0.068 * skullW, feminine, 0.025);
+        const f1 = pushPointOutsideSkull(side * 0.154 * skullW, 0.096, 0.015, feminine, 0.023);
+        const f2 = pushPointOutsideSkull(side * 0.158 * skullW, -0.004, -0.065, feminine, 0.022);
+        hairGroup.add(
+          new THREE.Mesh(
+            new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(...f0), new THREE.Vector3(...f1), new THREE.Vector3(...f2)]), q.hairTub + 2, 0.026, q.hairRad, false),
+            mats.hair,
+          ),
+        );
+      }
+      break;
+    }
+    case 'rugged_short': {
+      if (wearingCoveringHat) break;
+      // Textured full short hair for Nereo, Pelagio, Ermete (outside skull cap)
+      for (let i = 0; i < 9; i++) {
+        const t = (i / 8) * 2 - 1;
+        const xBase = t * 0.11 * skullW;
+        const p0 = pushPointOutsideSkull(xBase * 0.9, 0.142, 0.098 * skullW, feminine, 0.022);
+        const p1 = pushPointOutsideSkull(xBase, 0.198, -0.01, feminine, 0.024);
+        const p2 = pushPointOutsideSkull(xBase * 0.96, 0.125, -0.145 * skullW, feminine, 0.022);
+        hairGroup.add(
+          new THREE.Mesh(
+            new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(...p0), new THREE.Vector3(...p1), new THREE.Vector3(...p2)]), q.hairTub, 0.028, q.hairRad, false),
+            mats.hair,
+          ),
         );
       }
       break;
@@ -1284,26 +1540,30 @@ function addHeadwearV2(
   const hw = new THREE.Group();
   hw.name = 'headwear';
   const seg = Math.max(14, q.bodyRad);
+  const skullW = profile.feminine ? 0.93 : 1.01;
+  // Slightly oval front-to-back factor matching the sculpted skull + hair shell
+  const hatBandX = Math.max(1.02, skullW * 1.05);
+  const hatBandZ = Math.max(1.12, skullW * 1.18);
 
   switch (customization.headwear) {
     case 'brass_goggles': {
-      const strap = new THREE.Mesh(new THREE.TorusGeometry(0.168, 0.016, Math.max(6, q.hairRad), seg), mats.leatherDark);
+      const strap = new THREE.Mesh(new THREE.TorusGeometry(0.168, 0.017, Math.max(6, q.hairRad), seg), mats.leatherDark);
       strap.rotation.x = Math.PI / 2;
-      strap.position.set(0, 0.128, -0.012);
-      strap.scale.set(1.02, 1.12, 1.0);
+      strap.position.set(0, 0.112, -0.036);
+      strap.scale.set(hatBandX * 1.04, hatBandZ * 1.14, 1.0);
       hw.add(strap);
       for (const side of [-1, 1]) {
         const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.048, 0.044, seg), mats.metal);
         rim.rotation.x = Math.PI / 2;
-        rim.position.set(side * 0.058, 0.132, 0.166);
+        rim.position.set(side * 0.056, 0.124, 0.166 * skullW + 0.026);
         hw.add(rim);
         const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.048, seg), mats.glowCyan);
         lens.rotation.x = Math.PI / 2;
-        lens.position.set(side * 0.058, 0.132, 0.169);
+        lens.position.set(side * 0.056, 0.124, 0.166 * skullW + 0.029);
         hw.add(lens);
       }
       const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.018, 0.022), mats.metal);
-      bridge.position.set(0, 0.132, 0.172);
+      bridge.position.set(0, 0.124, 0.166 * skullW + 0.032);
       hw.add(bridge);
       break;
     }
@@ -1322,98 +1582,106 @@ function addHeadwearV2(
       break;
     }
     case 'multiples_crown': {
-      const band = new THREE.Mesh(new THREE.TorusGeometry(0.156, 0.014, Math.max(6, q.hairRad), seg), mats.metal);
+      const band = new THREE.Mesh(new THREE.TorusGeometry(0.166, 0.015, Math.max(6, q.hairRad), seg), mats.metal);
       band.rotation.x = Math.PI / 2;
-      band.position.set(0, 0.125, -0.006);
+      band.position.set(0, 0.124, -0.024);
+      band.scale.set(hatBandX, hatBandZ, 1.0);
       hw.add(band);
       const heights = [0.06, 0.105, 0.155, 0.105, 0.06];
       heights.forEach((h, idx) => {
         const angle = (idx - 2) * 0.44;
         const spire = new THREE.Mesh(new THREE.ConeGeometry(0.02, h, Math.max(6, q.limbRad)), mats.metal);
-        spire.position.set(Math.sin(angle) * 0.154, 0.135 + h / 2, Math.cos(angle) * 0.154);
+        spire.position.set(Math.sin(angle) * 0.164 * hatBandX, 0.136 + h / 2, Math.cos(angle) * 0.164 * hatBandZ - 0.024);
         hw.add(spire);
       });
       const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.026, 1), mats.glowCyan);
-      gem.position.set(0, 0.15, 0.162);
+      gem.position.set(0, 0.15, 0.166 * hatBandZ - 0.018);
       hw.add(gem);
       break;
     }
     case 'scholar_beret': {
-      const brim = new THREE.Mesh(new THREE.TorusGeometry(0.158, 0.02, q.hairRad, seg), mats.metal);
+      const brim = new THREE.Mesh(new THREE.TorusGeometry(0.166, 0.021, q.hairRad, seg), mats.metal);
       brim.rotation.x = Math.PI / 2;
-      brim.position.set(0, 0.135, -0.01);
+      brim.position.set(0, 0.132, -0.014);
+      brim.scale.set(1.02, 1.14, 1.0);
       hw.add(brim);
       const puffPts = sampleSplinePoints(
         [
           [0.0, 0.0],
-          [0.16, 0.01],
-          [0.23, 0.055],
-          [0.17, 0.115],
-          [0.0, 0.125],
+          [0.17, 0.01],
+          [0.245, 0.058],
+          [0.18, 0.12],
+          [0.0, 0.132],
         ],
         8,
       );
       const puff = new THREE.Mesh(new THREE.LatheGeometry(puffPts, seg), mats.primary);
-      puff.position.set(-0.02, 0.132, -0.015);
-      puff.rotation.z = 0.1;
+      puff.position.set(-0.02, 0.13, -0.018);
+      puff.scale.set(1.02, 1.0, 1.12);
+      puff.rotation.z = 0.08;
       hw.add(puff);
       break;
     }
     case 'lighthouse_cap': {
-      const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.168, 0.158, 0.11, seg), mats.primary);
-      crown.position.set(0, 0.17, -0.012);
+      const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.176, 0.166, 0.118, seg), mats.primary);
+      crown.position.set(0, 0.172, -0.014);
+      crown.scale.set(1.02, 1.0, 1.14);
       hw.add(crown);
-      const band = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.012, q.hairRad, seg), mats.metal);
+      const band = new THREE.Mesh(new THREE.TorusGeometry(0.168, 0.014, q.hairRad, seg), mats.metal);
       band.rotation.x = Math.PI / 2;
-      band.position.set(0, 0.13, -0.012);
+      band.position.set(0, 0.128, -0.014);
+      band.scale.set(1.02, 1.14, 1.0);
       hw.add(band);
       const visor = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.15, 0.175, 0.022, Math.max(10, q.limbRad), 1, false, -0.9, 1.8),
+        new THREE.CylinderGeometry(0.155, 0.178, 0.022, Math.max(10, q.limbRad), 1, false, -0.9, 1.8),
         mats.leatherDark,
       );
-      visor.position.set(0, 0.12, 0.08);
+      visor.position.set(0, 0.118, 0.095);
       visor.rotation.x = 0.18;
       hw.add(visor);
       const badge = new THREE.Mesh(new THREE.OctahedronGeometry(0.026, 1), mats.glowAmber);
-      badge.position.set(0, 0.165, 0.162);
+      badge.position.set(0, 0.168, 0.186);
       hw.add(badge);
       break;
     }
     case 'merchant_hat': {
-      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.195, 0.156, 0.088, seg), mats.primary);
-      cap.position.set(0.032, 0.16, -0.008);
-      cap.rotation.z = -0.24;
+      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.205, 0.168, 0.096, seg), mats.primary);
+      cap.position.set(0.026, 0.162, -0.014);
+      cap.scale.set(1.02, 1.0, 1.14);
+      cap.rotation.z = -0.18;
       hw.add(cap);
       const plumeCurve = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(-0.1, 0.185, 0.05),
-        new THREE.Vector3(-0.18, 0.27, -0.02),
-        new THREE.Vector3(-0.26, 0.3, -0.11),
+        new THREE.Vector3(-0.1, 0.188, 0.05),
+        new THREE.Vector3(-0.18, 0.275, -0.02),
+        new THREE.Vector3(-0.26, 0.305, -0.11),
       ]);
       hw.add(new THREE.Mesh(new THREE.TubeGeometry(plumeCurve, q.hairTub, 0.02, q.hairRad, false), mats.secondary));
       const pin = new THREE.Mesh(new THREE.OctahedronGeometry(0.024, 1), mats.metal);
-      pin.position.set(-0.095, 0.175, 0.112);
+      pin.position.set(-0.095, 0.175, 0.13);
       hw.add(pin);
       break;
     }
     case 'traveler_hat': {
       const brimPts = sampleSplinePoints(
         [
-          [0.14, 0.0],
-          [0.24, -0.012],
-          [0.31, -0.028],
+          [0.145, 0.0],
+          [0.245, -0.012],
+          [0.315, -0.028],
         ],
         6,
       );
       const brim = new THREE.Mesh(new THREE.LatheGeometry(brimPts, seg), mats.boots);
-      brim.position.set(0, 0.145, -0.01);
+      brim.position.set(0, 0.138, -0.014);
+      brim.scale.set(1.02, 1.0, 1.14);
       hw.add(brim);
-      const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.125, 0.165, 0.155, seg), mats.primary);
-      crown.position.set(0, 0.215, -0.01);
+      const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.132, 0.174, 0.16, seg), mats.primary);
+      crown.position.set(0, 0.214, -0.014);
+      crown.scale.set(1.02, 1.0, 1.14);
       hw.add(crown);
       const featherCurve = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(0.145, 0.18, 0.03),
-        new THREE.Vector3(0.19, 0.27, -0.04),
-        new THREE.Vector3(0.21, 0.34, -0.12),
+        new THREE.Vector3(0.15, 0.18, 0.03),
+        new THREE.Vector3(0.195, 0.27, -0.04),
+        new THREE.Vector3(0.215, 0.34, -0.12),
       ]);
       hw.add(new THREE.Mesh(new THREE.TubeGeometry(featherCurve, q.hairTub, 0.016, q.hairRad, false), mats.accent));
       break;
@@ -1448,15 +1716,16 @@ function addHeadwearV2(
       break;
     }
     case 'leaf_crown': {
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.156, 0.014, q.hairRad, seg), mats.wood);
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.166, 0.015, q.hairRad, seg), mats.wood);
       ring.rotation.x = Math.PI / 2;
-      ring.position.set(0, 0.115, -0.008);
+      ring.position.set(0, 0.118, -0.024);
+      ring.scale.set(hatBandX, hatBandZ, 1.0);
       hw.add(ring);
       for (let i = 0; i < 8; i++) {
         const a = (i * Math.PI) / 4 + 0.18;
         const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.028, 8, 6), mats.accent);
         leaf.scale.set(0.55, 1.85, 0.3);
-        leaf.position.set(Math.cos(a) * 0.154, 0.145, Math.sin(a) * 0.154 - 0.008);
+        leaf.position.set(Math.cos(a) * 0.166 * hatBandX, 0.148, Math.sin(a) * 0.166 * hatBandZ - 0.024);
         leaf.rotation.z = -Math.cos(a) * 0.45;
         leaf.rotation.x = Math.sin(a) * 0.45;
         hw.add(leaf);
@@ -1464,13 +1733,14 @@ function addHeadwearV2(
       break;
     }
     case 'healer_veil': {
-      const band = new THREE.Mesh(new THREE.TorusGeometry(0.158, 0.016, q.hairRad, seg), mats.secondary);
+      const band = new THREE.Mesh(new THREE.TorusGeometry(0.168, 0.017, q.hairRad, seg), mats.secondary);
       band.rotation.x = Math.PI / 2;
-      band.position.set(0, 0.125, -0.008);
+      band.position.set(0, 0.125, -0.016);
+      band.scale.set(1.02, 1.14, 1.0);
       hw.add(band);
       const drapeGeo = createPleatedClothShell(
-        0.165,
-        0.24,
+        0.172,
+        0.25,
         0.42,
         Math.PI * 0.55,
         Math.PI * 0.9,
@@ -1480,76 +1750,82 @@ function addHeadwearV2(
         Math.max(6, Math.round(q.clothV * 0.6)),
       );
       const drape = new THREE.Mesh(drapeGeo, mats.primary);
-      drape.position.set(0, 0.13, -0.02);
+      drape.position.set(0, 0.13, -0.032);
       drape.rotation.x = 0.2;
       hw.add(drape);
       const emblem = new THREE.Mesh(new THREE.OctahedronGeometry(0.022, 1), mats.metal);
-      emblem.position.set(0, 0.126, 0.16);
+      emblem.position.set(0, 0.126, 0.176);
       hw.add(emblem);
       break;
     }
     case 'forge_bandana': {
-      const wrap = new THREE.Mesh(new THREE.TorusGeometry(0.158, 0.028, q.hairRad, seg), mats.accent);
+      const wrap = new THREE.Mesh(new THREE.TorusGeometry(0.164, 0.029, q.hairRad, seg), mats.accent);
       wrap.rotation.x = Math.PI / 2;
-      wrap.position.set(0, 0.125, -0.01);
-      wrap.scale.set(0.98, 1.07, 1.0);
+      wrap.position.set(0, 0.122, -0.018);
+      wrap.scale.set(1.02, 1.15, 1.0);
       hw.add(wrap);
       const knot = new THREE.Mesh(new THREE.SphereGeometry(0.036, 10, 8), mats.accent);
-      knot.position.set(0, 0.11, -0.185);
+      knot.position.set(0, 0.106, -0.2);
       hw.add(knot);
       break;
     }
     case 'sage_circlet': {
-      const band = new THREE.Mesh(new THREE.TorusGeometry(0.158, 0.013, q.hairRad, seg), mats.metal);
+      const band = new THREE.Mesh(new THREE.TorusGeometry(0.166, 0.014, q.hairRad, seg), mats.metal);
       band.rotation.x = Math.PI / 2;
-      band.position.set(0, 0.122, -0.008);
+      band.position.set(0, 0.122, -0.024);
+      band.scale.set(hatBandX, hatBandZ, 1.0);
       hw.add(band);
-      const halo = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.01, q.hairRad, seg), mats.metal);
-      halo.position.set(0, 0.145, -0.085);
+      const halo = new THREE.Mesh(new THREE.TorusGeometry(0.23, 0.01, q.hairRad, seg), mats.metal);
+      halo.position.set(0, 0.145, -0.095);
       hw.add(halo);
       const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.028, 1), mats.glowAmber);
-      gem.position.set(0, 0.13, 0.164);
+      gem.position.set(0, 0.13, 0.166 * hatBandZ - 0.018);
       hw.add(gem);
       break;
     }
     case 'sailor_cap': {
-      const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.168, 0.156, 0.095, seg), mats.primary);
-      crown.position.set(0, 0.162, -0.008);
+      const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.178, 0.166, 0.105, seg), mats.primary);
+      crown.position.set(0, 0.168, -0.014);
+      crown.scale.set(1.02, 1.0, 1.14);
       hw.add(crown);
-      const band = new THREE.Mesh(new THREE.TorusGeometry(0.158, 0.014, q.hairRad, seg), mats.secondary);
+      const band = new THREE.Mesh(new THREE.TorusGeometry(0.166, 0.016, q.hairRad, seg), mats.secondary);
       band.rotation.x = Math.PI / 2;
-      band.position.set(0, 0.125, -0.008);
+      band.position.set(0, 0.122, -0.014);
+      band.scale.set(1.02, 1.14, 1.0);
       hw.add(band);
       const visor = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.145, 0.165, 0.02, Math.max(10, q.limbRad), 1, false, -0.92, 1.84),
+        new THREE.CylinderGeometry(0.15, 0.17, 0.022, Math.max(10, q.limbRad), 1, false, -0.92, 1.84),
         mats.leatherDark,
       );
-      visor.position.set(0, 0.118, 0.085);
+      visor.position.set(0, 0.115, 0.095);
       visor.rotation.x = 0.2;
       hw.add(visor);
       const badge = new THREE.Mesh(new THREE.OctahedronGeometry(0.022, 0), mats.metal);
-      badge.position.set(0, 0.165, 0.156);
+      badge.position.set(0, 0.168, 0.184);
       hw.add(badge);
       break;
     }
     case 'canvas_hat': {
       const brimPts = sampleSplinePoints(
         [
-          [0.14, 0.0],
-          [0.21, -0.01],
-          [0.25, -0.032],
+          [0.145, 0.0],
+          [0.22, -0.01],
+          [0.265, -0.032],
         ],
         6,
       );
       const brim = new THREE.Mesh(new THREE.LatheGeometry(brimPts, seg), mats.accent);
-      brim.position.set(0, 0.138, -0.008);
+      brim.position.set(0, 0.132, -0.014);
+      brim.scale.set(1.02, 1.0, 1.14);
       hw.add(brim);
-      const dome = new THREE.Mesh(new THREE.CylinderGeometry(0.135, 0.162, 0.115, seg), mats.accent);
-      dome.position.set(0, 0.188, -0.008);
+      const dome = new THREE.Mesh(new THREE.CylinderGeometry(0.146, 0.174, 0.125, seg), mats.accent);
+      dome.position.set(0, 0.19, -0.014);
+      dome.scale.set(1.02, 1.0, 1.14);
       hw.add(dome);
-      const ribbon = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.014, q.hairRad, seg), mats.secondary);
+      const ribbon = new THREE.Mesh(new THREE.TorusGeometry(0.172, 0.016, q.hairRad, seg), mats.secondary);
       ribbon.rotation.x = Math.PI / 2;
-      ribbon.position.set(0, 0.145, -0.008);
+      ribbon.position.set(0, 0.14, -0.014);
+      ribbon.scale.set(1.02, 1.14, 1.0);
       hw.add(ribbon);
       break;
     }
@@ -1721,21 +1997,21 @@ function addCloakV2(
 
     const yoke = new THREE.Mesh(
       createPleatedClothShell(
-        0.155 * build,
-        hasBackpack ? w * 0.94 : w * 1.04,
+        0.166 * build,
+        hasBackpack ? w * 1.06 : w * 1.12,
         yDrop,
         0,
         Math.PI * 2,
         6,
-        0.006,
-        Math.max(14, q.clothU),
-        Math.max(4, Math.round(q.clothV * 0.35)),
-        hasBackpack ? 0.62 : 0.78,
+        0.005,
+        Math.max(16, q.clothU),
+        Math.max(5, Math.round(q.clothV * 0.45)),
+        hasBackpack ? 0.8 : 0.86,
       ),
       mat,
     );
     yoke.name = 'cloak_shoulder_yoke';
-    yoke.position.set(0, 0.432, -0.006);
+    yoke.position.set(0, 0.436, 0.002);
     spine.add(yoke);
   };
 
@@ -2189,15 +2465,23 @@ function addBackpackOrBackPropV2(
   // Shoulder harness straps dynamically routed in spine space snugly over collarbone (clear of arms/pauldrons)
   if (dcStrap.showStrap) {
     const slack = (1 - dcStrap.strapTension) * 0.01;
-    const shoulderCapX = (profile.feminine ? 0.118 : 0.132) * build;
+    const shoulderCapX = (profile.feminine ? 0.122 : 0.138) * build;
+    const frontSurfaceZ = (profile.feminine ? 0.218 : 0.208) * build;
+    const flankZ = 0.075 * build;
     for (const side of [-1, 1]) {
+      const lowerAnchorX = side * (profile.feminine ? 0.145 : 0.165) * build;
       const basePts = [
-        new THREE.Vector3(side * (big ? 0.105 : 0.082), 0.38, packZ + (big ? 0.1 : 0.056)),
-        new THREE.Vector3(side * (0.108 * build), 0.452, packZ * 0.42),
-        new THREE.Vector3(side * (0.112 * build), 0.455, 0.02),
-        new THREE.Vector3(side * (0.116 * build), 0.355, 0.16 * build),
-        new THREE.Vector3(side * (0.114 * build), 0.215, 0.175 * build),
-        ...(big ? [] : [new THREE.Vector3(side * (0.11 * build), 0.14, 0.06)]),
+        new THREE.Vector3(side * (big ? 0.105 : 0.088), 0.38, packZ + (big ? 0.108 : 0.068)),
+        new THREE.Vector3(side * (0.112 * build), 0.462, packZ * 0.42),
+        new THREE.Vector3(side * (0.116 * build), 0.466, 0.025),
+        new THREE.Vector3(side * (0.118 * build), 0.355, frontSurfaceZ + 0.016),
+        new THREE.Vector3(side * (0.118 * build), 0.235, frontSurfaceZ + 0.02),
+        ...(big
+          ? []
+          : [
+              new THREE.Vector3(lowerAnchorX, 0.155, flankZ + 0.045),
+              new THREE.Vector3(side * 0.11, 0.13, packZ + 0.066),
+            ]),
       ];
       const wrappedPts =
         obstacleMeshes && obstacleMeshes.length > 0
@@ -2205,19 +2489,19 @@ function addBackpackOrBackPropV2(
               spine,
               basePts,
               obstacleMeshes,
-              0.018 + slack,
-              26,
+              0.02 + slack,
+              28,
               true,
               {
                 shoulderMaxAbsX: shoulderCapX,
-                flankMaxAbsX: (profile.feminine ? 0.136 : 0.158) * build,
+                flankMaxAbsX: (profile.feminine ? 0.22 : 0.25) * build,
               },
             )
           : basePts;
       const hStrap = new THREE.Mesh(
         createRibbonStrapGeometry(
           new THREE.CatmullRomCurve3(wrappedPts),
-          Math.max(20, q.browTub + 12),
+          Math.max(24, q.browTub + 14),
           dcStrap.strapWidth * (big ? 0.78 : 0.72),
           dcStrap.strapThickness * 0.85,
         ),
@@ -2466,16 +2750,27 @@ function buildCharacterModelV2(
   chest.name = 'torso_chest';
   spine.add(chest);
 
+  const vestGeo = createSculptedTorsoV2(build * 1.045, fem, {
+    ...q,
+    bodyRings: Math.max(8, Math.round(q.bodyRings * 0.85)),
+  });
+  // Trim & push vest strictly outside torso_chest so clothing layers never z-fight or clip!
+  const vPos = vestGeo.getAttribute('position') as THREE.BufferAttribute;
+  for (let i = 0; i < vPos.count; i++) {
+    const vx = vPos.getX(i);
+    const vy = vPos.getY(i);
+    const vz = vPos.getZ(i);
+    // Taper vest band cleanly between waist (0.09) and shoulder yoke (0.41)
+    const clampedY = THREE.MathUtils.clamp(vy, 0.085, 0.412);
+    const outScale = vy < 0.085 || vy > 0.412 ? 1.005 : 1.022;
+    vPos.setXYZ(i, vx * outScale, clampedY, vz * outScale);
+  }
+  vestGeo.computeVertexNormals();
   const vest = new THREE.Mesh(
-    createSculptedTorsoV2(build * 1.03, fem, {
-      ...q,
-      bodyRings: Math.max(6, Math.round(q.bodyRings * 0.7)),
-    }),
+    vestGeo,
     customization.outfit === 'inventor' || customization.outfit === 'blacksmith' ? mats.secondary : mats.accent,
   );
   vest.name = 'torso_vest';
-  vest.scale.set(1.01, 0.72, 0.96);
-  vest.position.set(0, 0.12, -0.008);
   spine.add(vest);
 
   // Fitted craftsman waist apron (starts cleanly at the waist belt — never floats up on the chest!)
@@ -2581,6 +2876,8 @@ function buildCharacterModelV2(
     Boolean(customization.showCloak && customization.cloak !== 'none') &&
     dressing.preset !== 'pack_only';
   const hasCloak = effectiveCloakOn;
+  // A neck scarf does not cover the back or hips, so don't push satchels/packs far out for scarf_only
+  const hasBackCloak = hasCloak && customization.cloak !== 'scarf_only';
   const strapSlack = (1 - dressing.strapTension) * 0.016;
   const sWidth = dressing.strapWidth;
   const sThick = dressing.strapThickness;
@@ -2601,16 +2898,20 @@ function buildCharacterModelV2(
   const cloakYokeObj = spine.getObjectByName('cloak_shoulder_yoke');
   const cloakCollarObj = spine.getObjectByName('cloak_collar_seam');
   const cloakMeshes = hasCloak ? collectMeshes([capePivotObj, cloakYokeObj, cloakCollarObj]) : [];
+  // Ensure shoulder yoke and upper cape drape strictly outside torso_chest / torso_vest (zero clipping)
+  if (cloakYokeObj instanceof THREE.Mesh) {
+    adjustCloakOverStraps(spine, [cloakYokeObj], torsoMeshes, 0.01);
+  }
   const allBodyAndCloakMeshes = [...torsoMeshes, ...cloakMeshes];
 
-  // Nira continuous crossbody travel satchel strap (solid 3D flat ribbon) routed cleanly outside/under cloak
+  // Nira / Callisto continuous crossbody travel satchel strap (solid 3D flat ribbon) routed cleanly outside/under cloak
   // Bag rests naturally behind the left hip so the left arm & hand swing completely free in all poses/animations
   if (profile.satchel && dressing.preset !== 'cloak_only') {
     const satchelOverCloak = dressing.satchelLayerMode === 'over_cloak';
     const frontZ = (fem ? 0.228 : 0.214) * build;
     const bagCenterX = 0.118 * build;
-    const bagCenterY = satchelOverCloak && hasCloak ? -0.095 : -0.042;
-    const bagCenterZ = satchelOverCloak && hasCloak ? -0.305 * build : -0.228 * build;
+    const bagCenterY = satchelOverCloak && hasBackCloak ? -0.095 : -0.042;
+    const bagCenterZ = satchelOverCloak && hasBackCloak ? -0.305 * build : -0.242 * build;
 
     // Build bagGroup first so strap endpoints lock directly into its real D-rings in spine-local space
     // Flat leather pouch sits behind the left hip (just below/against cape hem in over_cloak) clear of legs & arms
@@ -2645,23 +2946,23 @@ function buildCharacterModelV2(
     const outerRing = dRingLocalPos[0].clone().applyMatrix4(bagGroup.matrix).add(toSpineOffset);
     const innerRing = dRingLocalPos[1].clone().applyMatrix4(bagGroup.matrix).add(toSpineOffset);
 
-    const backWrapZ = satchelOverCloak && hasCloak ? -0.398 * build : -0.238 * build;
+    const backWrapZ = satchelOverCloak && hasBackCloak ? -0.398 * build : -0.258 * build;
     const baseSatchelPts = [
       outerRing,
-      new THREE.Vector3(0.155 * build, -0.015, satchelOverCloak && hasCloak ? -0.245 * build : -0.11 * build),
+      new THREE.Vector3(0.155 * build, -0.015, satchelOverCloak && hasBackCloak ? -0.245 * build : -0.11 * build),
       new THREE.Vector3(0.145 * build, 0.06, 0.04 * build),
       new THREE.Vector3(0.135 * build, 0.145, 0.138 * build),
-      new THREE.Vector3(0.075 * build, 0.255, frontZ + (satchelOverCloak && hasCloak ? 0.01 : 0)),
-      new THREE.Vector3(-0.035, 0.365, frontZ + (satchelOverCloak && hasCloak ? 0.014 : 0.006)),
+      new THREE.Vector3(0.075 * build, 0.255, frontZ + (satchelOverCloak && hasBackCloak ? 0.01 : 0)),
+      new THREE.Vector3(-0.035, 0.365, frontZ + (satchelOverCloak && hasBackCloak ? 0.014 : 0.006)),
       new THREE.Vector3(-0.108 * build, 0.455, 0.108),
       new THREE.Vector3(-0.116 * build, 0.486, -0.005),
       new THREE.Vector3(-0.112 * build, 0.448, -0.185 * build),
-      new THREE.Vector3(-0.042, 0.265, satchelOverCloak && hasCloak ? -0.295 * build : -0.258 * build),
+      new THREE.Vector3(-0.042, 0.265, satchelOverCloak && hasBackCloak ? -0.295 * build : -0.258 * build),
       new THREE.Vector3(0.052 * build, 0.065, backWrapZ),
       innerRing,
     ];
-    const obstacles = satchelOverCloak && hasCloak ? allBodyAndCloakMeshes : torsoMeshes;
-    const margin = (satchelOverCloak && hasCloak ? 0.035 : 0.022) + strapSlack;
+    const obstacles = satchelOverCloak && hasBackCloak ? allBodyAndCloakMeshes : torsoMeshes;
+    const margin = (satchelOverCloak && hasBackCloak ? 0.035 : 0.022) + strapSlack;
     const wrappedSatchelPts = wrapCurvePointsOutsideMeshes(
       spine,
       baseSatchelPts,
@@ -2670,7 +2971,8 @@ function buildCharacterModelV2(
       64,
       true,
       {
-        shoulderMaxAbsX: (fem ? 0.118 : 0.138) * build,
+        shoulderMaxAbsX: (fem ? 0.125 : 0.15) * build,
+        flankMaxAbsX: (fem ? 0.28 : 0.32) * build,
       },
     );
     const wrappedSatchelCurve = new THREE.CatmullRomCurve3(wrappedSatchelPts);
@@ -2683,7 +2985,7 @@ function buildCharacterModelV2(
       strapMesh.name = 'satchel_strap';
       spine.add(strapMesh);
 
-      if (!satchelOverCloak && hasCloak) {
+      if (!satchelOverCloak && hasBackCloak) {
         adjustCloakOverStraps(spine, cloakMeshes, [strapMesh], 0.022);
       }
 
@@ -2699,7 +3001,7 @@ function buildCharacterModelV2(
   // Eldrin scroll tube with continuous crossbody leather ribbon strap wrapping cleanly outside/under cloak
   if (profile.scrollTube && dressing.preset !== 'cloak_only') {
     const scrollOverCloak = dressing.scrollTubeLayerMode === 'over_cloak';
-    const backObstacle = scrollOverCloak && hasCloak ? allBodyAndCloakMeshes : torsoMeshes;
+    const backObstacle = scrollOverCloak && hasBackCloak ? allBodyAndCloakMeshes : torsoMeshes;
     const measuredBackZ = measureBackSurfaceZ(
       spine,
       [0.14, 0.24, 0.34],
@@ -2707,7 +3009,7 @@ function buildCharacterModelV2(
       backObstacle,
       -0.19,
     );
-    const tubeZ = scrollOverCloak && hasCloak ? Math.min(-0.265, measuredBackZ - 0.062) : -0.225;
+    const tubeZ = scrollOverCloak && hasBackCloak ? Math.min(-0.265, measuredBackZ - 0.062) : Math.min(-0.225, measuredBackZ - 0.056);
 
     const scrollGroup = new THREE.Group();
     scrollGroup.name = 'scroll_tube';
@@ -2736,8 +3038,8 @@ function buildCharacterModelV2(
       new THREE.Vector3(0.16 * build, 0.08, tubeZ * 0.65),
       new THREE.Vector3(0.155, 0.085, tubeZ + 0.01),
     ];
-    const obstacles = scrollOverCloak && hasCloak ? allBodyAndCloakMeshes : torsoMeshes;
-    const margin = (scrollOverCloak && hasCloak ? 0.034 : 0.019) + strapSlack;
+    const obstacles = scrollOverCloak && hasBackCloak ? allBodyAndCloakMeshes : torsoMeshes;
+    const margin = (scrollOverCloak && hasBackCloak ? 0.034 : 0.019) + strapSlack;
     const wrappedScrollPts = wrapCurvePointsOutsideMeshes(
       spine,
       baseScrollPts,
@@ -2746,7 +3048,7 @@ function buildCharacterModelV2(
       42,
       true,
       {
-        shoulderMaxAbsX: (fem ? 0.118 : 0.132) * build,
+        shoulderMaxAbsX: (fem ? 0.125 : 0.145) * build,
       },
     );
     let scrollStrap: THREE.Mesh | null = null;
@@ -2759,7 +3061,7 @@ function buildCharacterModelV2(
       spine.add(scrollStrap);
     }
 
-    if (!scrollOverCloak && hasCloak) {
+    if (!scrollOverCloak && hasBackCloak) {
       adjustCloakOverStraps(spine, cloakMeshes, scrollStrap ? [...tubeGroupMeshes, scrollStrap] : tubeGroupMeshes, 0.024);
     }
   }
@@ -2768,8 +3070,8 @@ function buildCharacterModelV2(
   let packObj: THREE.Group | null = null;
   if (hasBackpack && dressing.preset !== 'cloak_only') {
     const big = Boolean(profile.bigPack || customization.outfit === 'peddler');
-    const halfDepth = big ? 0.115 : 0.0725;
-    const backObstacle = backpackOverCloak && hasCloak ? allBodyAndCloakMeshes : torsoMeshes;
+    const halfDepth = big ? 0.115 : 0.076;
+    const backObstacle = backpackOverCloak && hasBackCloak ? allBodyAndCloakMeshes : torsoMeshes;
     const measuredBackZ = measureBackSurfaceZ(
       spine,
       [0.14, 0.25, 0.35],
@@ -2777,14 +3079,13 @@ function buildCharacterModelV2(
       backObstacle,
       -0.18,
     );
-    const packZ =
-      backpackOverCloak && hasCloak
-        ? Math.min(big ? -0.325 : -0.285, measuredBackZ - halfDepth - 0.014)
-        : big
-          ? -0.245
-          : -0.195;
-    const strapObs = backpackOverCloak && hasCloak ? allBodyAndCloakMeshes : torsoMeshes;
-    packObj = addBackpackOrBackPropV2(spine, profile, customization, mats, q, hasCloak, build, packZ, strapObs);
+    // In BOTH over_cloak and under_cloak modes, seat the backpack strictly behind the measured surface (zero torso clipping!)
+    const packZ = Math.min(
+      backpackOverCloak && hasBackCloak ? (big ? -0.325 : -0.285) : big ? -0.28 : -0.23,
+      measuredBackZ - halfDepth - 0.016,
+    );
+    const strapObs = backpackOverCloak && hasBackCloak ? allBodyAndCloakMeshes : torsoMeshes;
+    packObj = addBackpackOrBackPropV2(spine, profile, customization, mats, q, hasBackCloak, build, packZ, strapObs);
   }
 
   if (
@@ -2918,7 +3219,7 @@ function buildCharacterModelV2(
     head.add(createDeepDoubleHood(mats.primary, mats.hoodVoid, mats.secondary, q, true));
   } else {
     addSculptedFaceV2(head, profile, customization, mats, q);
-    addSculptedHairV2(head, customization, mats, q);
+    addSculptedHairV2(head, customization, mats, q, fem);
     if (
       customization.showHeadwear &&
       customization.headwear !== 'none' &&

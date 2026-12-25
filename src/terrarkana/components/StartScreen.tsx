@@ -1,10 +1,17 @@
-import React, { useState } from 'react';
-import { Anchor, AudioLines, CheckCircle2, Compass, Flame, HardDrive, Play, RotateCcw, Settings, Sparkles } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Anchor, BookOpen, CheckCircle2, Compass, Flame, HardDrive, Play, RotateCcw, Settings, Sparkles, Users } from 'lucide-react';
 import { ADVENTURES, PRELUDIO_ADVENTURE } from '../data/adventures.ts';
 import { PROTAGONIST_LIST } from '../data/protagonists.ts';
 import { TramaProgress } from '../data/trama.ts';
 import { PWAInstallButton } from '../pwa/PwaModals.tsx';
 import { AdventureId, ProtagonistId } from '../types.ts';
+import {
+  STUDIO_UPDATED_EVENT,
+  ensure3DPortraitsForIds,
+  getAppliedGamePortrait,
+  getStoredPortraitStyle,
+} from '../characterStudioBridge.ts';
+import { StartScreenHero3D } from './StartScreenHero3D.tsx';
 
 interface StartScreenProps {
   hasActiveProgress: boolean;
@@ -20,11 +27,11 @@ interface StartScreenProps {
   onNewGame?: () => void;
   onSelectAdventure: (adventureId: AdventureId) => void;
   onOpenSettings: () => void;
-  onOpenVoices: () => void;
   onOpenSaves: () => void;
   onOpenTower: () => void;
+  onOpenCharacterCreator?: () => void;
+  onOpenRomanzo?: () => void;
   preludioCompleted?: boolean;
-  onOpenPreludio?: () => void;
 }
 
 function formatLastSaveDate(iso?: string | null): string {
@@ -55,13 +62,35 @@ export const StartScreen: React.FC<StartScreenProps> = ({
   onNewGame,
   onSelectAdventure,
   onOpenSettings,
-  onOpenVoices,
   onOpenSaves,
   onOpenTower,
+  onOpenCharacterCreator,
+  onOpenRomanzo,
   preludioCompleted = false,
-  onOpenPreludio,
 }) => {
   const [confirmNewGameOpen, setConfirmNewGameOpen] = useState(false);
+  const [studioRevision, setStudioRevision] = useState(0);
+  useEffect(() => {
+    let timer: number | null = null;
+    const maybeEnsure3D = () => {
+      if (getStoredPortraitStyle() !== 'model_3d') return;
+      if (timer !== null) window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        timer = null;
+        ensure3DPortraitsForIds(['nira', 'aren', 'timo'], 512);
+      }, 80);
+    };
+    const onStudioUpdate = () => {
+      setStudioRevision((v) => v + 1);
+      maybeEnsure3D();
+    };
+    window.addEventListener(STUDIO_UPDATED_EVENT, onStudioUpdate);
+    maybeEnsure3D();
+    return () => {
+      if (timer !== null) window.clearTimeout(timer);
+      window.removeEventListener(STUDIO_UPDATED_EVENT, onStudioUpdate);
+    };
+  }, []);
   const formattedSaveDate = formatLastSaveDate(lastSavedAt);
   const continueMeta = [lastSavePlaceName ?? activeAdventureName, formattedSaveDate]
     .filter(Boolean)
@@ -76,34 +105,50 @@ export const StartScreen: React.FC<StartScreenProps> = ({
         aria-label="Azioni del menù principale"
         className="flex items-center justify-between pr-[19cqw]"
       >
-        <div className="flex items-center gap-[1.0cqw]">
+        <div className="flex flex-wrap items-center gap-[0.65cqw]">
           <button
             type="button"
             onClick={onOpenSettings}
             data-testid="open-settings-btn"
-            className="min-h-[6.5cqh] px-[1.5cqw] py-[0.8cqh] rounded-[1.1cqh] bg-slate-900/95 hover:bg-slate-800 border border-slate-600/85 text-slate-100 text-[2.05cqh] font-semibold flex items-center gap-[0.6cqw] cursor-pointer shadow-lg focus-visible:outline-2 focus-visible:outline-amber-400"
+            className="min-h-[5.4cqh] px-[1.05cqw] py-[0.55cqh] rounded-[1.0cqh] bg-slate-900/95 hover:bg-slate-800 border border-slate-600/85 text-slate-100 text-[1.75cqh] font-semibold flex items-center gap-[0.45cqw] cursor-pointer shadow-lg focus-visible:outline-2 focus-visible:outline-amber-400"
           >
-            <Settings className="w-[2.2cqh] h-[2.2cqh] text-amber-300 shrink-0" aria-hidden="true" />
+            <Settings className="w-[1.95cqh] h-[1.95cqh] text-amber-300 shrink-0" aria-hidden="true" />
             <span>Impostazioni</span>
           </button>
 
-          <button
-            type="button"
-            onClick={onOpenVoices}
-            data-testid="open-voices-btn"
-            className="min-h-[6.5cqh] px-[1.5cqw] py-[0.8cqh] rounded-[1.1cqh] bg-slate-900/95 hover:bg-slate-800 border border-slate-600/85 text-slate-100 text-[2.05cqh] font-semibold flex items-center gap-[0.6cqw] cursor-pointer shadow-lg focus-visible:outline-2 focus-visible:outline-amber-400"
-          >
-            <AudioLines className="w-[2.2cqh] h-[2.2cqh] text-sky-300 shrink-0" aria-hidden="true" />
-            <span>Voci</span>
-          </button>
+          {onOpenCharacterCreator && (
+            <button
+              type="button"
+              onClick={onOpenCharacterCreator}
+              data-testid="open-character-creator-btn"
+              className="min-h-[5.4cqh] px-[1.05cqw] py-[0.55cqh] rounded-[1.0cqh] bg-slate-900/95 hover:bg-slate-800 border border-amber-400/65 text-amber-100 text-[1.75cqh] font-semibold flex items-center gap-[0.45cqw] cursor-pointer shadow-lg focus-visible:outline-2 focus-visible:outline-amber-400"
+              title="Apri l’Editor Personaggi unificato (modelli 3D, ritratti e voci)"
+            >
+              <Users className="w-[1.95cqh] h-[1.95cqh] text-amber-300 shrink-0" aria-hidden="true" />
+              <span>Editor Personaggi</span>
+            </button>
+          )}
+
+          {onOpenRomanzo && (
+            <button
+              type="button"
+              onClick={onOpenRomanzo}
+              data-testid="open-romanzo-btn"
+              className="min-h-[5.4cqh] px-[1.05cqw] py-[0.55cqh] rounded-[1.0cqh] bg-amber-950/90 hover:bg-amber-900 border border-amber-400/70 text-amber-100 text-[1.75cqh] font-semibold flex items-center gap-[0.45cqw] cursor-pointer shadow-lg focus-visible:outline-2 focus-visible:outline-amber-300"
+              title="Leggi e scarica il Romanzo di Sommaterra con la guida completa al gioco"
+            >
+              <BookOpen className="w-[1.95cqh] h-[1.95cqh] text-amber-300 shrink-0" aria-hidden="true" />
+              <span>Romanzo</span>
+            </button>
+          )}
 
           <button
             type="button"
             onClick={onOpenSaves}
             data-testid="open-saves-btn"
-            className="min-h-[6.5cqh] px-[1.5cqw] py-[0.8cqh] rounded-[1.1cqh] bg-slate-900/95 hover:bg-slate-800 border border-slate-600/85 text-slate-100 text-[2.05cqh] font-semibold flex items-center gap-[0.6cqw] cursor-pointer shadow-lg focus-visible:outline-2 focus-visible:outline-amber-400"
+            className="min-h-[5.4cqh] px-[1.05cqw] py-[0.55cqh] rounded-[1.0cqh] bg-slate-900/95 hover:bg-slate-800 border border-slate-600/85 text-slate-100 text-[1.75cqh] font-semibold flex items-center gap-[0.45cqw] cursor-pointer shadow-lg focus-visible:outline-2 focus-visible:outline-amber-400"
           >
-            <HardDrive className="w-[2.2cqh] h-[2.2cqh] text-sky-300 shrink-0" aria-hidden="true" />
+            <HardDrive className="w-[1.95cqh] h-[1.95cqh] text-sky-300 shrink-0" aria-hidden="true" />
             <span>Salvataggi</span>
           </button>
 
@@ -111,7 +156,7 @@ export const StartScreen: React.FC<StartScreenProps> = ({
             type="button"
             onClick={onOpenTower}
             data-testid="open-tower-btn"
-            className={`min-h-[6.5cqh] px-[1.4cqw] py-[0.8cqh] rounded-[1.1cqh] border text-[2.05cqh] font-semibold flex items-center gap-[0.6cqw] cursor-pointer shadow-lg focus-visible:outline-2 focus-visible:outline-amber-400 ${
+            className={`min-h-[5.4cqh] px-[1.0cqw] py-[0.55cqh] rounded-[1.0cqh] border text-[1.75cqh] font-semibold flex items-center gap-[0.45cqw] cursor-pointer shadow-lg focus-visible:outline-2 focus-visible:outline-amber-400 ${
               tramaProgress.isTowerRestored
                 ? 'bg-emerald-950/95 hover:bg-emerald-900 border-emerald-400/80 text-emerald-100'
                 : tramaProgress.allCollected
@@ -119,41 +164,39 @@ export const StartScreen: React.FC<StartScreenProps> = ({
                 : 'bg-slate-900/95 hover:bg-slate-800 border-slate-600/85 text-slate-100'
             }`}
           >
-            <Flame className="w-[2.2cqh] h-[2.2cqh] text-amber-300 shrink-0" aria-hidden="true" />
+            <Flame className="w-[1.95cqh] h-[1.95cqh] text-amber-300 shrink-0" aria-hidden="true" />
             <span>
-              Torre del Legame ({tramaProgress.collectedCount}/{tramaProgress.totalCount})
+              Torre ({tramaProgress.collectedCount}/{tramaProgress.totalCount})
             </span>
           </button>
 
-          {onOpenPreludio && (
-            <button
-              type="button"
-              onClick={onOpenPreludio}
-              data-testid="open-preludio-btn"
-              className={`min-h-[6.5cqh] px-[1.4cqw] py-[0.8cqh] rounded-[1.1cqh] border text-[2.05cqh] font-semibold flex items-center gap-[0.55cqw] cursor-pointer shadow-lg focus-visible:outline-2 focus-visible:outline-teal-300 ${
-                preludioCompleted
-                  ? 'bg-emerald-950/95 hover:bg-emerald-900 border-emerald-400/75 text-emerald-100'
-                  : 'bg-teal-950/95 hover:bg-teal-900 border-teal-400/75 text-teal-100'
-              }`}
-              title={PRELUDIO_ADVENTURE.description}
-            >
-              <Anchor className="w-[2.2cqh] h-[2.2cqh] text-teal-300 shrink-0" aria-hidden="true" />
-              <span>{preludioCompleted ? 'Lumenia ✓' : 'Lumenia'}</span>
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={() => onSelectAdventure(PRELUDIO_ADVENTURE.id)}
+            data-testid="nav-lumenia-btn"
+            className={`min-h-[5.4cqh] px-[1.0cqw] py-[0.55cqh] rounded-[1.0cqh] border text-[1.75cqh] font-semibold flex items-center gap-[0.45cqw] cursor-pointer shadow-lg focus-visible:outline-2 focus-visible:outline-teal-300 ${
+              preludioCompleted
+                ? 'bg-emerald-950/95 hover:bg-emerald-900 border-emerald-400/75 text-emerald-100'
+                : 'bg-teal-950/95 hover:bg-teal-900 border-teal-400/75 text-teal-100'
+            }`}
+            title={PRELUDIO_ADVENTURE.description}
+          >
+            <Anchor className="w-[1.95cqh] h-[1.95cqh] text-teal-300 shrink-0" aria-hidden="true" />
+            <span>{preludioCompleted ? 'Lumenia ✓' : 'Lumenia'}</span>
+          </button>
 
           {hasActiveProgress && (
             <button
               type="button"
               onClick={onContinueAdventure}
               data-testid="continue-adventure-btn"
-              className="min-h-[6.5cqh] px-[1.4cqw] py-[0.6cqh] rounded-[1.1cqh] bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold flex items-center gap-[0.6cqw] cursor-pointer shadow-lg focus-visible:outline-2 focus-visible:outline-white"
+              className="min-h-[5.4cqh] px-[1.05cqw] py-[0.4cqh] rounded-[1.0cqh] bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold flex items-center gap-[0.45cqw] cursor-pointer shadow-lg focus-visible:outline-2 focus-visible:outline-white"
             >
-              <Play className="w-[2.1cqh] h-[2.1cqh] shrink-0" aria-hidden="true" />
+              <Play className="w-[1.85cqh] h-[1.85cqh] shrink-0" aria-hidden="true" />
               <span className="flex flex-col items-start leading-tight text-left">
-                <span className="text-[1.95cqh] font-bold">Continua</span>
+                <span className="text-[1.7cqh] font-bold">Continua</span>
                 {continueMeta && (
-                  <span className="text-[1.35cqh] font-semibold text-slate-900/90 max-w-[18cqw] truncate">
+                  <span className="text-[1.2cqh] font-semibold text-slate-900/90 max-w-[13cqw] truncate">
                     {continueMeta}
                   </span>
                 )}
@@ -172,9 +215,9 @@ export const StartScreen: React.FC<StartScreenProps> = ({
                 }
               }}
               data-testid="new-game-btn"
-              className="min-h-[6.5cqh] px-[1.3cqw] py-[0.8cqh] rounded-[1.1cqh] bg-slate-900/95 hover:bg-slate-800 border border-rose-500/60 text-rose-100 text-[1.95cqh] font-semibold flex items-center gap-[0.55cqw] cursor-pointer shadow-lg focus-visible:outline-2 focus-visible:outline-rose-400"
+              className="min-h-[5.4cqh] px-[1.0cqw] py-[0.55cqh] rounded-[1.0cqh] bg-slate-900/95 hover:bg-slate-800 border border-rose-500/60 text-rose-100 text-[1.75cqh] font-semibold flex items-center gap-[0.45cqw] cursor-pointer shadow-lg focus-visible:outline-2 focus-visible:outline-rose-400"
             >
-              <RotateCcw className="w-[2.0cqh] h-[2.0cqh] text-rose-300 shrink-0" aria-hidden="true" />
+              <RotateCcw className="w-[1.85cqh] h-[1.85cqh] text-rose-300 shrink-0" aria-hidden="true" />
               <span>Nuova partita</span>
             </button>
           )}
@@ -185,20 +228,26 @@ export const StartScreen: React.FC<StartScreenProps> = ({
         </div>
       </nav>
 
-      {/* Intestazione compatta */}
-      <header className="flex flex-col items-center text-center gap-[0.8cqh]">
-        <div className="inline-flex items-center gap-[0.6cqw] px-[1.2cqw] py-[0.45cqh] rounded-[0.9cqh] bg-amber-500/15 border border-amber-400/40 text-amber-200 text-[1.9cqh] font-semibold">
-          <Compass className="w-[2.0cqh] h-[2.0cqh] text-amber-300" aria-hidden="true" />
-          <span>Il Regno di Sommaterra</span>
+      {/* Intestazione compatta affiancata ai nuovi personaggi 3D animati */}
+      <header className="grid grid-cols-12 items-center gap-[2cqw] py-[0.2cqh]">
+        <div className="col-span-6 flex flex-col items-start text-left gap-[0.55cqh]">
+          <div className="inline-flex items-center gap-[0.6cqw] px-[1.1cqw] py-[0.35cqh] rounded-[0.85cqh] bg-amber-500/15 border border-amber-400/40 text-amber-200 text-[1.75cqh] font-semibold">
+            <Compass className="w-[1.85cqh] h-[1.85cqh] text-amber-300" aria-hidden="true" />
+            <span>Il Regno di Sommaterra</span>
+          </div>
+
+          <h1 className="font-display text-[5.4cqh] font-black tracking-[0.06em] text-slate-50 leading-none">
+            Terrarkana
+          </h1>
+
+          <p className="text-[1.95cqh] text-slate-300 leading-snug">
+            Scegli chi guida la spedizione e poi entra in una delle tre avventure per ristabilire i fili della Trama.
+          </p>
         </div>
 
-        <h1 className="font-display text-[6.2cqh] font-black tracking-[0.06em] text-slate-50 leading-none">
-          Terrarkana
-        </h1>
-
-        <p className="max-w-[66cqw] text-[2.15cqh] text-slate-300 leading-snug">
-          Scegli chi guida la spedizione e poi entra in una delle tre avventure per ristabilire i fili della Trama.
-        </p>
+        <div className="col-span-6">
+          <StartScreenHero3D activeProtagonist={activeProtagonist} />
+        </div>
       </header>
 
       {/* Selezione del protagonista: Aren o Nira */}
@@ -236,7 +285,11 @@ export const StartScreen: React.FC<StartScreenProps> = ({
                   className="w-[9.5cqh] h-[9.5cqh] rounded-[1.2cqh] border border-slate-600/80 bg-radial from-slate-800 to-slate-950 overflow-hidden shrink-0 flex items-end justify-center pt-[0.4cqh]"
                 >
                   <img
-                    src={`/${p.portraitPath}`}
+                    src={
+                      studioRevision >= 0
+                        ? getAppliedGamePortrait(p.id) ?? `/${p.portraitPath}`
+                        : `/${p.portraitPath}`
+                    }
                     alt={`Ritratto di ${p.name}`}
                     className="w-full h-full object-contain object-bottom"
                   />

@@ -451,6 +451,8 @@ export interface PlaceSheet extends PlaceData, Omit<PlaceVisualSpec, 'placeId'> 
 
 export type TextSpeed = 'slow' | 'normal' | 'fast';
 
+export type PortraitStyle = 'auto' | 'fantasy_2d' | 'model_3d';
+
 export interface CharacterVoiceOverride {
   pitch: number;
   rate: number;
@@ -458,6 +460,7 @@ export interface CharacterVoiceOverride {
 
 export interface TerrarkanaSettings {
   textSpeed: TextSpeed;
+  portraitStyle?: PortraitStyle;
   showControlHints: boolean;
   autoFullscreenOnEnter: boolean;
   voiceEnabled: boolean;

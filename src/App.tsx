@@ -18,13 +18,13 @@ import { StageShell } from './terrarkana/components/StageShell.tsx';
 import { EntryScreen } from './terrarkana/components/EntryScreen.tsx';
 import { StartScreen } from './terrarkana/components/StartScreen.tsx';
 import { SettingsModal } from './terrarkana/components/SettingsModal.tsx';
-import { VoicesModal } from './terrarkana/components/VoicesModal.tsx';
 import { SavesModal } from './terrarkana/components/SavesModal.tsx';
 import { TorreModal } from './terrarkana/components/TorreModal.tsx';
-import { PreludioModal } from './terrarkana/components/PreludioModal.tsx';
 import { TeacherVerificationModal } from './terrarkana/components/TeacherVerificationModal.tsx';
 import { FinaleSequenceModal } from './terrarkana/components/FinaleSequenceModal.tsx';
 import { PauseMenuModal } from './terrarkana/components/PauseMenuModal.tsx';
+import { CharacterCreatorModal } from './terrarkana/components/CharacterCreatorModal.tsx';
+import { RomanzoModal } from './terrarkana/components/RomanzoModal.tsx';
 import { DiaryModal } from './terrarkana/components/DiaryModal.tsx';
 import { InventoryModal } from './terrarkana/components/InventoryModal.tsx';
 import { DialogueBox } from './terrarkana/components/DialogueBox.tsx';
@@ -41,6 +41,7 @@ import { usePwaManager } from './terrarkana/pwa/usePwaManager.ts';
 import { soundFx } from './core/sound.ts';
 import { stopSpeech, unlockSpeechFromUserGesture } from './terrarkana/speech.ts';
 import { ensureSpriteManifestLoaded } from './terrarkana/spriteRegistry.ts';
+import { setStoredPortraitStyle } from './terrarkana/characterStudioBridge.ts';
 import { getAdventureById } from './terrarkana/data/adventures.ts';
 import { PreludioProtagonistModal } from './terrarkana/components/PreludioProtagonistModal.tsx';
 import { LumeniaFinaleModal } from './terrarkana/components/LumeniaFinaleModal.tsx';
@@ -48,7 +49,6 @@ import {
   LUMENIA_FINALE_UNLOCKED_FLAG,
   PRELUDIO_COMPLETED_FLAG,
   applyLumeniaFinale,
-  applyPreludioCompletion,
   buildTimoPreludioCompanion,
   getPreludioProtagonistId,
   isPreludioFinaleUnlocked,
@@ -200,7 +200,7 @@ export default function App() {
   const saveDataRef = useRef<TerrarkanaSaveData>(saveData);
   saveDataRef.current = saveData;
   const [screen, setScreen] = useState<'entry' | 'menu' | 'world'>('entry');
-  const [menuModal, setMenuModal] = useState<'none' | 'settings' | 'voices' | 'saves' | 'tower' | 'preludio'>('none');
+  const [menuModal, setMenuModal] = useState<'none' | 'settings' | 'saves' | 'tower'>('none');
   const [showPreludioProtagonistChoice, setShowPreludioProtagonistChoice] = useState<boolean>(false);
   const [showLumeniaFinale, setShowLumeniaFinale] = useState<boolean>(false);
   const [showFinaleSequence, setShowFinaleSequence] = useState<boolean>(false);
@@ -227,7 +227,7 @@ export default function App() {
   const [actionFeedback, setActionFeedback] = useState<string | null>(null);
   const [completionBanner, setCompletionBanner] = useState<CompletionBannerData | null>(null);
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
-  const [activeOverlay, setActiveOverlay] = useState<'none' | 'pause' | 'voices' | 'diary' | 'inventory'>('none');
+  const [activeOverlay, setActiveOverlay] = useState<'none' | 'pause' | 'diary' | 'inventory'>('none');
   const [fadeOpaque, setFadeOpaque] = useState<boolean>(false);
   const [viewpointExitPos, setViewpointExitPos] = useState<Vec3Tuple | null>(null);
   const [exitApproach, setExitApproach] = useState<{ position: Vec3Tuple; nonce: number } | null>(null);
@@ -240,6 +240,8 @@ export default function App() {
   const [inWorldError, setInWorldError] = useState<string | null>(null);
   const [inWorldStatus, setInWorldStatus] = useState<string | null>(null);
   const [showTeacherVerification, setShowTeacherVerification] = useState<boolean>(false);
+  const [showCharacterCreator, setShowCharacterCreator] = useState<boolean>(false);
+  const [showRomanzo, setShowRomanzo] = useState<boolean>(false);
   const [teacherVerificationInitialTab, setTeacherVerificationInitialTab] = useState<'verifica' | 'walkthrough'>('verifica');
   const transitionTimerRef = useRef<number | null>(null);
   const pwa = usePwaManager();
@@ -269,6 +271,10 @@ export default function App() {
   useEffect(() => {
     saveTerrarkanaSave(saveData);
   }, [saveData]);
+
+  useEffect(() => {
+    setStoredPortraitStyle(saveData.settings.portraitStyle ?? 'auto');
+  }, [saveData.settings.portraitStyle]);
 
   // Salvataggio automatico quando il giocatore chiude o lascia la pagina
   useEffect(() => {
@@ -1771,11 +1777,11 @@ export default function App() {
               onNewGame={handleNewGame}
               onSelectAdventure={handleSelectAdventure}
               onOpenSettings={() => setMenuModal('settings')}
-              onOpenVoices={() => setMenuModal('voices')}
               onOpenSaves={() => setMenuModal('saves')}
               onOpenTower={() => setMenuModal('tower')}
+              onOpenCharacterCreator={() => setShowCharacterCreator(true)}
+              onOpenRomanzo={() => setShowRomanzo(true)}
               preludioCompleted={Boolean(saveData.storyFlags[PRELUDIO_COMPLETED_FLAG])}
-              onOpenPreludio={() => setMenuModal('preludio')}
             />
 
             {menuModal === 'settings' && (
@@ -1791,16 +1797,6 @@ export default function App() {
                   setMenuModal('none');
                   setShowTeacherVerification(true);
                 }}
-                onClose={() => setMenuModal('none')}
-              />
-            )}
-
-            {menuModal === 'voices' && (
-              <VoicesModal
-                settings={saveData.settings}
-                onUpdateSettings={(patch) =>
-                  setSaveData((prev) => updateTerrarkanaSettings(prev, patch))
-                }
                 onClose={() => setMenuModal('none')}
               />
             )}
@@ -1825,24 +1821,6 @@ export default function App() {
                 tramaProgress={tramaProgress}
                 onIgniteTower={handleIgniteTower}
                 onReplayFinale={() => setShowFinaleSequence(true)}
-                onClose={() => setMenuModal('none')}
-              />
-            )}
-
-            {menuModal === 'preludio' && (
-              <PreludioModal
-                alreadyCompleted={Boolean(saveData.storyFlags[PRELUDIO_COMPLETED_FLAG])}
-                onComplete={(skippedByTest) => {
-                  setSaveData((prev) => {
-                    const updated = applyPreludioCompletion(prev, skippedByTest);
-                    saveTerrarkanaSave(updated);
-                    return updated;
-                  });
-                }}
-                onEnterNumeralia={() => {
-                  setMenuModal('none');
-                  handleSelectAdventure('numeralia');
-                }}
                 onClose={() => setMenuModal('none')}
               />
             )}
@@ -2345,18 +2323,11 @@ export default function App() {
                   )
                 }
                 onOpenDiary={() => setActiveOverlay('diary')}
-                onOpenVoices={() => setActiveOverlay('voices')}
+                onOpenCharacterCreator={() => {
+                  setActiveOverlay('none');
+                  setShowCharacterCreator(true);
+                }}
                 onBackToTitle={handleGoToMainMenu}
-              />
-            )}
-
-            {activeOverlay === 'voices' && (
-              <VoicesModal
-                settings={saveData.settings}
-                onUpdateSettings={(patch) =>
-                  setSaveData((prev) => updateTerrarkanaSettings(prev, patch))
-                }
-                onClose={() => setActiveOverlay('pause')}
               />
             )}
 
@@ -2623,6 +2594,20 @@ export default function App() {
             }
             onClose={() => setShowTeacherVerification(false)}
           />
+        )}
+
+        {showCharacterCreator && (
+          <CharacterCreatorModal
+            settings={saveData.settings}
+            onUpdateSettings={(patch) =>
+              setSaveData((prev) => updateTerrarkanaSettings(prev, patch))
+            }
+            onClose={() => setShowCharacterCreator(false)}
+          />
+        )}
+
+        {showRomanzo && (
+          <RomanzoModal onClose={() => setShowRomanzo(false)} />
         )}
 
         <OfflineNoticeBanner

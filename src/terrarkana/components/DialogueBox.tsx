@@ -21,6 +21,13 @@ import {
   ProtagonistId,
   TextSpeed,
 } from '../types.ts';
+import {
+  STUDIO_UPDATED_EVENT,
+  ensure3DPortraitsForIds,
+  getAppliedGamePortrait,
+  getStoredPortraitStyle,
+  resolveStudioCharacterId,
+} from '../characterStudioBridge.ts';
 
 interface DialogueBoxProps {
   dialogue: CharacterDialogueData;
@@ -116,19 +123,49 @@ export const DialogueBox: React.FC<DialogueBoxProps> = ({
     };
   }, []);
 
+  const [studioRevision, setStudioRevision] = useState(0);
+  useEffect(() => {
+    const maybeEnsure3D = () => {
+      if (getStoredPortraitStyle() !== 'model_3d') return;
+      const ids = [
+        resolveStudioCharacterId(dialogue.characterId),
+        resolveStudioCharacterId(protagonistDef.id),
+      ].filter((x): x is string => Boolean(x));
+      if (ids.length > 0) ensure3DPortraitsForIds(ids, 512);
+    };
+    const onStudioUpdate = () => {
+      setStudioRevision((v) => v + 1);
+      maybeEnsure3D();
+    };
+    window.addEventListener(STUDIO_UPDATED_EVENT, onStudioUpdate);
+    maybeEnsure3D();
+    return () => window.removeEventListener(STUDIO_UPDATED_EVENT, onStudioUpdate);
+  }, [dialogue.characterId, protagonistDef.id]);
+
+  const studioNpcPortrait = useMemo(
+    () => (studioRevision >= 0 ? getAppliedGamePortrait(dialogue.characterId) : null),
+    [dialogue.characterId, studioRevision]
+  );
+  const studioPlayerPortrait = useMemo(
+    () => (studioRevision >= 0 ? getAppliedGamePortrait(protagonistDef.id) : null),
+    [protagonistDef.id, studioRevision]
+  );
+
   const portraitSrc =
-    manifestReady &&
+    studioNpcPortrait ??
+    (manifestReady &&
     hasAvailableSprite(dialogue.portraitPath) &&
     !brokenPaths[dialogue.portraitPath]
       ? `/${dialogue.portraitPath}`
-      : null;
+      : null);
 
   const playerPortraitSrc =
-    manifestReady &&
+    studioPlayerPortrait ??
+    (manifestReady &&
     hasAvailableSprite(protagonistDef.portraitPath) &&
     !brokenPaths[protagonistDef.portraitPath]
       ? `/${protagonistDef.portraitPath}`
-      : null;
+      : null);
 
   // Effetto macchina da scrivere lettera per lettera
   const charDelayMs = textSpeed === 'fast' ? 8 : textSpeed === 'slow' ? 35 : 20;

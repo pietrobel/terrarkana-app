@@ -579,7 +579,11 @@ export function checkAccessoryIntersections(
   const yoke = root.getObjectByName('cloak_shoulder_yoke');
   const cloakCollar = root.getObjectByName('cloak_collar_seam');
   const cloakMeshes = collectMeshes([capePivot, yoke, cloakCollar]);
-  const hasCloak = cloakMeshes.length > 0 && customization.showCloak && customization.cloak !== 'none';
+  const hasCloak =
+    cloakMeshes.length > 0 &&
+    customization.showCloak &&
+    customization.cloak !== 'none' &&
+    customization.cloak !== 'scarf_only';
 
   const chestMesh = root.getObjectByName('torso_chest');
   const vestMesh = root.getObjectByName('torso_vest');

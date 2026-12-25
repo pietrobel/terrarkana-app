@@ -13,7 +13,7 @@ import ermetePortrait from '../assets/images/ermete_keeper_portrait_179811113787
 import donnaLaodicePortrait from '../assets/images/donna_laodice_portrait_1798027990376.jpg';
 
 /**
- * Hand-painted 2D fantasy JPEG portraits (non-polygonal) for all 13 canonical
+ * Hand-painted 2D fantasy portraits (non-polygonal) for all canonical
  * Terrarkana characters based on their standard design.
  */
 export const FANTASY_PORTRAITS_JPG: Record<string, string> = {
@@ -30,6 +30,7 @@ export const FANTASY_PORTRAITS_JPG: Record<string, string> = {
   tessa: tessaPortrait,
   ermete: ermetePortrait,
   donna_laodice: donnaLaodicePortrait,
+  callisto: '/assets/sprites/callisto_ritratto.png',
 };
 
 export function hasFantasyPortrait(id: string): boolean {

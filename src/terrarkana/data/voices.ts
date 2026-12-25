@@ -92,7 +92,7 @@ export const CHARACTER_VOICE_PROFILES: Record<CharacterVoiceKey, VoiceProfile> =
     ageGroup: 'mature',
     gender: 'male',
     priority: 5,
-    preferredVoices: ['Benigno', 'Cosimo', 'Diego', 'Luca', 'Matteo', 'Paolo', 'Gianni'],
+    preferredVoices: ['Google italiano', 'Benigno', 'Cosimo', 'Diego', 'Luca', 'Matteo', 'Paolo', 'Gianni'],
   },
   eldrin: {
     voiceId: 'eldrin',
@@ -101,7 +101,7 @@ export const CHARACTER_VOICE_PROFILES: Record<CharacterVoiceKey, VoiceProfile> =
     ageGroup: 'mature',
     gender: 'male',
     priority: 2,
-    preferredVoices: ['Diego', 'Benigno', 'Cosimo', 'Luca', 'Paolo', 'Gianni'],
+    preferredVoices: ['Google italiano', 'Diego', 'Benigno', 'Cosimo', 'Luca', 'Paolo', 'Gianni'],
   },
   pelagio: {
     voiceId: 'pelagio',
@@ -110,7 +110,7 @@ export const CHARACTER_VOICE_PROFILES: Record<CharacterVoiceKey, VoiceProfile> =
     ageGroup: 'mature',
     gender: 'male',
     priority: 3,
-    preferredVoices: ['Luca', 'Gianni', 'Benigno', 'Diego', 'Paolo', 'Cosimo'],
+    preferredVoices: ['Google italiano', 'Luca', 'Gianni', 'Benigno', 'Diego', 'Paolo', 'Cosimo'],
   },
   aurelia: {
     voiceId: 'aurelia',
@@ -119,7 +119,7 @@ export const CHARACTER_VOICE_PROFILES: Record<CharacterVoiceKey, VoiceProfile> =
     ageGroup: 'mature',
     gender: 'female',
     priority: 4,
-    preferredVoices: ['Isabella', 'Federica', 'Silvia', 'Paola', 'Elsa'],
+    preferredVoices: ['Google italiano', 'Isabella', 'Federica', 'Silvia', 'Paola', 'Elsa'],
   },
   nereo: {
     voiceId: 'nereo',
@@ -128,7 +128,7 @@ export const CHARACTER_VOICE_PROFILES: Record<CharacterVoiceKey, VoiceProfile> =
     ageGroup: 'young',
     gender: 'male',
     priority: 6,
-    preferredVoices: ['Federico', 'Matteo', 'Paolo', 'Cosimo', 'Gianni', 'Luca', 'Diego', 'Benigno'],
+    preferredVoices: ['Google italiano', 'Federico', 'Matteo', 'Paolo', 'Cosimo', 'Gianni', 'Luca', 'Diego', 'Benigno'],
   },
   ismara: {
     voiceId: 'ismara',
@@ -137,7 +137,7 @@ export const CHARACTER_VOICE_PROFILES: Record<CharacterVoiceKey, VoiceProfile> =
     ageGroup: 'young',
     gender: 'female',
     priority: 7,
-    preferredVoices: ['Silvia', 'Federica', 'Giulia', 'Elsa', 'Isabella'],
+    preferredVoices: ['Google italiano', 'Silvia', 'Federica', 'Giulia', 'Elsa', 'Isabella'],
   },
   ilde: {
     voiceId: 'ilde',
@@ -146,7 +146,7 @@ export const CHARACTER_VOICE_PROFILES: Record<CharacterVoiceKey, VoiceProfile> =
     ageGroup: 'young',
     gender: 'female',
     priority: 8,
-    preferredVoices: ['Alice', 'Paola', 'Giulia', 'Elsa', 'Federica'],
+    preferredVoices: ['Google italiano', 'Alice', 'Paola', 'Giulia', 'Elsa', 'Federica'],
   },
   nira: {
     voiceId: 'nira',
@@ -155,7 +155,7 @@ export const CHARACTER_VOICE_PROFILES: Record<CharacterVoiceKey, VoiceProfile> =
     ageGroup: 'young',
     gender: 'female',
     priority: 1,
-    preferredVoices: ['Elsa', 'Alice', 'Giulia', 'Isabella', 'Google italiano'],
+    preferredVoices: ['Google italiano', 'Elsa', 'Alice', 'Giulia', 'Isabella'],
   },
   timo: {
     voiceId: 'timo',
@@ -164,7 +164,7 @@ export const CHARACTER_VOICE_PROFILES: Record<CharacterVoiceKey, VoiceProfile> =
     ageGroup: 'young',
     gender: 'neutral',
     priority: 9,
-    preferredVoices: ['Giulia', 'Fabiola', 'Paola', 'Alice', 'Elsa'],
+    preferredVoices: ['Google italiano', 'Giulia', 'Fabiola', 'Paola', 'Alice', 'Elsa'],
   },
   aren: {
     voiceId: 'aren',
@@ -184,7 +184,7 @@ export const CHARACTER_VOICE_PROFILES: Record<CharacterVoiceKey, VoiceProfile> =
     ageGroup: 'mature',
     gender: 'male',
     priority: 11,
-    preferredVoices: ['Paolo', 'Cosimo', 'Gianni', 'Diego', 'Luca'],
+    preferredVoices: ['Google italiano', 'Paolo', 'Cosimo', 'Gianni', 'Diego', 'Luca'],
   },
   ipparco: {
     voiceId: 'ipparco',
@@ -193,7 +193,7 @@ export const CHARACTER_VOICE_PROFILES: Record<CharacterVoiceKey, VoiceProfile> =
     ageGroup: 'mature',
     gender: 'male',
     priority: 12,
-    preferredVoices: ['Cosimo', 'Paolo', 'Federico', 'Luca', 'Diego'],
+    preferredVoices: ['Google italiano', 'Cosimo', 'Paolo', 'Federico', 'Luca', 'Diego'],
   },
   callisto: {
     voiceId: 'callisto',
@@ -202,7 +202,7 @@ export const CHARACTER_VOICE_PROFILES: Record<CharacterVoiceKey, VoiceProfile> =
     ageGroup: 'mature',
     gender: 'male',
     priority: 13,
-    preferredVoices: ['Gianni', 'Luca', 'Paolo', 'Diego', 'Benigno'],
+    preferredVoices: ['Google italiano', 'Gianni', 'Luca', 'Paolo', 'Diego', 'Benigno'],
   },
   // Personaggi esclusivi di Lumenia "Il porto della Lanterna" (predefinita: voce naturale Google)
   tessa: {
@@ -373,10 +373,22 @@ export const NARRATOR_VOICE_CHARACTERS: PrincipalVoiceCharacterMeta[] = [
   },
 ];
 
+export const CHORA_VOICE_CHARACTERS: PrincipalVoiceCharacterMeta[] = [
+  {
+    voiceId: 'callisto',
+    name: 'Callisto',
+    roleLabel: 'Artigiano di Porto Chora',
+    ageToneLabel: 'Voce naturale Google, calda e robusta',
+    portraitPath: 'assets/sprites/callisto_ritratto.png',
+    sampleLine: 'Le lanterne di Porto Chora non si accendono per caso: controlliamo insieme ogni ingranaggio!',
+  },
+];
+
 export const EDITABLE_VOICE_CHARACTERS: PrincipalVoiceCharacterMeta[] = [
   ...NARRATOR_VOICE_CHARACTERS,
   ...PRINCIPAL_VOICE_CHARACTERS,
   ...COMPANION_VOICE_CHARACTERS,
+  ...CHORA_VOICE_CHARACTERS,
   ...PRELUDIO_VOICE_CHARACTERS,
 ];
 

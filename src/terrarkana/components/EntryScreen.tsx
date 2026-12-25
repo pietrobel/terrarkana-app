@@ -11,13 +11,52 @@ interface EntryScreenProps {
   characterVoiceTuning?: Record<string, CharacterVoiceOverride>;
 }
 
-const INTRO_LINES = [
-  'La Torre del Primo Legame si è spenta.',
-  'Esplora le terre di Sommaterra insieme a Nira e Aren.',
-  'Risolvi enigmi, ascolta le guide e ristabilisci i fili della Trama.',
+const ENTRY_INTRO_INDEX_KEY = 'terrarkana_entry_intro_idx_v1';
+
+const INTRO_LINE_SETS: readonly (readonly string[])[] = [
+  [
+    'La Torre del Primo Legame si è spenta.',
+    'Esplora le terre di Sommaterra insieme a Nira e Aren.',
+    'Risolvi enigmi, ascolta le guide e ristabilisci i fili della Trama.',
+  ],
+  [
+    'All’alba sul porto di Lumenia, una lanterna solitaria resiste alla nebbia.',
+    'Segui le tracce antiche lungo i moli, le rovine e le torri del regno.',
+    'Ogni numero svelato riaccende una stella nella memoria di Sommaterra.',
+  ],
+  [
+    'Tre fili luminosi tenevano unito il cuore di Sommaterra prima del silenzio.',
+    'Attraversa Numeralia, Arithmos ed Enigmora guidato dalla bussola.',
+    'Con il coraggio di Nira, l’ingegno di Aren e il fiuto di Timo la luce tornerà.',
+  ],
+  [
+    'Le meridiane sono ferme e i ponti di pietra attendono una voce amica.',
+    'Cammina tra archi, biblioteche e osservatori alla ricerca dei Nodi perduti.',
+    'Quando le menti si uniscono agli enigmi, anche l’Oblio deve arretrare.',
+  ],
+  [
+    'Dall’alto dell’isola, gli anelli d’ottone della Torre attendono di girare ancora.',
+    'Chiedi consiglio ai custodi, osserva ogni dettaglio e scopri i segreti del regno.',
+    'Il tuo viaggio comincia ora: riporta il Primo Legame a risplendere sull’orizzonte.',
+  ],
 ];
-const INTRO_FULL_TEXT = INTRO_LINES.join('\n');
-const INTRO_SPOKEN_TEXT = INTRO_LINES.join(' ');
+
+function pickNextIntroLines(): readonly string[] {
+  if (typeof window === 'undefined' || typeof window.localStorage === 'undefined') {
+    return INTRO_LINE_SETS[0];
+  }
+  try {
+    const raw = window.localStorage.getItem(ENTRY_INTRO_INDEX_KEY);
+    const prevIdx = raw !== null ? Number.parseInt(raw, 10) : -1;
+    const nextIdx =
+      Number.isFinite(prevIdx) && prevIdx >= 0 ? (prevIdx + 1) % INTRO_LINE_SETS.length : 0;
+    window.localStorage.setItem(ENTRY_INTRO_INDEX_KEY, String(nextIdx));
+    return INTRO_LINE_SETS[nextIdx];
+  } catch {
+    return INTRO_LINE_SETS[0];
+  }
+}
+
 const TYPEWRITER_INTERVAL_MS = 38;
 
 export const EntryScreen: React.FC<EntryScreenProps> = ({
@@ -25,49 +64,77 @@ export const EntryScreen: React.FC<EntryScreenProps> = ({
   characterVoiceAssignments,
   characterVoiceTuning,
 }) => {
+  const [introLines] = useState<readonly string[]>(() => pickNextIntroLines());
+  const introFullText = introLines.join('\n');
+  const introSpokenText = introLines.join(' ');
+  const introSpokenTextRef = useRef(introSpokenText);
+  introSpokenTextRef.current = introSpokenText;
+
+  const voiceAssignmentsRef = useRef(characterVoiceAssignments);
+  voiceAssignmentsRef.current = characterVoiceAssignments;
+  const voiceTuningRef = useRef(characterVoiceTuning);
+  voiceTuningRef.current = characterVoiceTuning;
+
   const [visibleCount, setVisibleCount] = useState(0);
   const [isSpeaking, setIsSpeaking] = useState(false);
   const startedNarrationRef = useRef(false);
-  const isComplete = visibleCount >= INTRO_FULL_TEXT.length;
+  const isComplete = visibleCount >= introFullText.length;
 
   const startNarration = useCallback(() => {
     startedNarrationRef.current = true;
-    const ok = speakEntryNarration(INTRO_SPOKEN_TEXT, {
-      userAssignments: characterVoiceAssignments,
-      tuningOverrides: characterVoiceTuning,
+    const ok = speakEntryNarration(introSpokenTextRef.current, {
+      userAssignments: voiceAssignmentsRef.current,
+      tuningOverrides: voiceTuningRef.current,
       onEnd: () => setIsSpeaking(false),
     });
     setIsSpeaking(ok);
-  }, [characterVoiceAssignments, characterVoiceTuning]);
+  }, []);
 
   useEffect(() => {
-    if (visibleCount >= INTRO_FULL_TEXT.length) return;
+    if (visibleCount >= introFullText.length) return;
     const timer = window.setTimeout(() => {
-      setVisibleCount((prev) => Math.min(INTRO_FULL_TEXT.length, prev + 1));
+      setVisibleCount((prev) => Math.min(introFullText.length, prev + 1));
     }, TYPEWRITER_INTERVAL_MS);
     return () => window.clearTimeout(timer);
-  }, [visibleCount]);
+  }, [visibleCount, introFullText]);
 
   useEffect(() => {
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
-    const attemptSpeak = () => {
-      if (startedNarrationRef.current) return;
-      const voices = window.speechSynthesis.getVoices();
-      if (voices.length > 0) {
-        startNarration();
+    const synth = window.speechSynthesis;
+    let fallbackTimer: number | null = null;
+
+    const cleanupListeners = () => {
+      synth.removeEventListener?.('voiceschanged', attemptSpeak);
+      if (fallbackTimer !== null) {
+        window.clearTimeout(fallbackTimer);
+        fallbackTimer = null;
       }
     };
-    attemptSpeak();
-    const synth = window.speechSynthesis;
-    synth.addEventListener?.('voiceschanged', attemptSpeak);
-    const fallbackTimer = window.setTimeout(() => {
-      if (!startedNarrationRef.current) {
-        startNarration();
+
+    const triggerOnce = () => {
+      if (startedNarrationRef.current) return;
+      cleanupListeners();
+      startNarration();
+    };
+
+    function attemptSpeak() {
+      if (startedNarrationRef.current) return;
+      const voices = synth.getVoices();
+      if (voices.length > 0) {
+        triggerOnce();
       }
-    }, 350);
+    }
+
+    attemptSpeak();
+    if (!startedNarrationRef.current) {
+      synth.addEventListener?.('voiceschanged', attemptSpeak);
+      fallbackTimer = window.setTimeout(() => {
+        triggerOnce();
+      }, 450);
+    }
+
     return () => {
-      synth.removeEventListener?.('voiceschanged', attemptSpeak);
-      window.clearTimeout(fallbackTimer);
+      cleanupListeners();
       stopSpeech();
     };
   }, [startNarration]);
@@ -82,7 +149,7 @@ export const EntryScreen: React.FC<EntryScreenProps> = ({
       startNarration();
     }
   };
-  const renderedText = INTRO_FULL_TEXT.slice(0, visibleCount);
+  const renderedText = introFullText.slice(0, visibleCount);
   const renderedLines = renderedText.split('\n');
 
   return (
@@ -90,13 +157,11 @@ export const EntryScreen: React.FC<EntryScreenProps> = ({
       data-testid="entry-screen"
       onClick={() => {
         unlockSpeechFromUserGesture();
-        if (!startedNarrationRef.current || !isSpeaking) {
-          if (!isComplete && !startedNarrationRef.current) {
-            startNarration();
-          }
+        if (!startedNarrationRef.current) {
+          startNarration();
         }
         if (!isComplete) {
-          setVisibleCount(INTRO_FULL_TEXT.length);
+          setVisibleCount(introFullText.length);
         }
       }}
       className="relative w-full h-full overflow-hidden flex flex-col items-start justify-start px-[5.5cqw] pt-[7cqh] pb-[5cqh] text-left text-slate-100 bg-radial from-slate-900 via-slate-950 to-black"
@@ -127,7 +192,7 @@ export const EntryScreen: React.FC<EntryScreenProps> = ({
         </h1>
 
         <div
-          aria-live="polite"
+          aria-live="off"
           data-testid="entry-typewriter-text"
           className="text-[2.65cqh] text-slate-50 leading-relaxed max-w-[42cqw] min-h-[16cqh] space-y-[0.7cqh] drop-shadow-[0_2px_10px_rgba(12,28,54,0.6)]"
         >

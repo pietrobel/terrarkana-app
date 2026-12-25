@@ -621,7 +621,7 @@ const filesToCheck = [
   'src/terrarkana/spriteRegistry.ts',
   'src/terrarkana/components/PauseMenuModal.tsx',
   'src/terrarkana/components/SettingsModal.tsx',
-  'src/terrarkana/components/VoicesModal.tsx',
+  'src/terrarkana/components/CharacterCreatorModal.tsx',
   'src/terrarkana/components/DialogueBox.tsx',
   'src/terrarkana/components/StartScreen.tsx',
   'src/terrarkana/components/ChoraSanctuarySurface.tsx',

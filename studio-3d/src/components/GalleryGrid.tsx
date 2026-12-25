@@ -43,7 +43,7 @@ export function GalleryGrid({
   onOpenLineup,
 }: GalleryGridProps) {
   const [filter, setFilter] = useState<'all' | 'protagonisti' | 'principale' | 'preludio'>('all');
-  const [portraitMode, setPortraitMode] = useState<'fantasy2d' | 'render3d'>('fantasy2d');
+  const [portraitMode, setPortraitMode] = useState<'fantasy2d' | 'render3d'>('render3d');
 
   const filtered = characters.filter((c) => {
     if (filter === 'all') return true;

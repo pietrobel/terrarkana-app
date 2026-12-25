@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { AudioLines, BookOpen, CheckCircle2, Compass, Home, Play, RefreshCw, RotateCcw, Save, Sparkles, Volume2, VolumeX } from 'lucide-react';
+import { BookOpen, CheckCircle2, Compass, Home, Play, RefreshCw, RotateCcw, Save, Sparkles, Users, Volume2, VolumeX } from 'lucide-react';
 import { TerrarkanaSettings } from '../types.ts';
 
 interface PauseMenuModalProps {
@@ -13,7 +13,7 @@ interface PauseMenuModalProps {
   onResume: () => void;
   onReturnToStartPlace: () => void;
   onOpenDiary: () => void;
-  onOpenVoices?: () => void;
+  onOpenCharacterCreator?: () => void;
   onBackToTitle: () => void;
 }
 
@@ -28,7 +28,7 @@ export const PauseMenuModal: React.FC<PauseMenuModalProps> = ({
   onResume,
   onReturnToStartPlace,
   onOpenDiary,
-  onOpenVoices,
+  onOpenCharacterCreator,
   onBackToTitle,
 }) => {
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
@@ -170,15 +170,15 @@ export const PauseMenuModal: React.FC<PauseMenuModalProps> = ({
             <span>Diario di viaggio</span>
           </button>
 
-          {onOpenVoices && (
+          {onOpenCharacterCreator && (
             <button
               type="button"
-              onClick={onOpenVoices}
-              data-testid="pause-open-voices-btn"
-              className="w-full min-h-[6.4cqh] px-[1.6cqw] rounded-[1.2cqh] bg-slate-800 hover:bg-slate-700 border border-sky-400/50 text-slate-100 font-semibold text-[2.1cqh] flex items-center justify-center gap-[0.7cqw] cursor-pointer"
+              onClick={onOpenCharacterCreator}
+              data-testid="pause-open-character-creator-btn"
+              className="w-full min-h-[6.4cqh] px-[1.6cqw] rounded-[1.2cqh] bg-slate-800 hover:bg-slate-700 border border-amber-400/55 text-amber-100 font-semibold text-[2.1cqh] flex items-center justify-center gap-[0.7cqw] cursor-pointer"
             >
-              <AudioLines className="w-[2.1cqh] h-[2.1cqh] text-sky-300" aria-hidden="true" />
-              <span>Voci dei personaggi</span>
+              <Users className="w-[2.1cqh] h-[2.1cqh] text-amber-300" aria-hidden="true" />
+              <span>Editor Personaggi</span>
             </button>
           )}
 

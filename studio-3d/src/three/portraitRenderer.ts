@@ -5,11 +5,24 @@ import { buildCharacterModel } from './characterBuilder';
 import type { CharacterCustomization, CharacterProfile } from '../types/character';
 
 export type PortraitResolution = 512 | 1024;
+export type PortraitFraming = 'portrait' | 'full_body';
+export type PortraitBackground = 'transparent' | 'studio' | 'parchment' | 'forest' | 'night';
+
+const PORTRAIT_BG_HEX: Record<Exclude<PortraitBackground, 'transparent'>, number> = {
+  studio: 0x1a2230,
+  parchment: 0x5c5346,
+  forest: 0x182620,
+  night: 0x0d1322,
+};
 
 export interface PortraitRenderOptions {
   size?: PortraitResolution;
   /** Slight Y rotation in radians (0 = pure front, ~0.18 = subtle 3/4 portrait) */
   yaw?: number;
+  /** Head-and-shoulders portrait or full-body PNG export */
+  framing?: PortraitFraming;
+  /** Transparent alpha=0 or solid studio backdrop */
+  background?: PortraitBackground;
 }
 
 /**
@@ -78,6 +91,7 @@ function framePortraitCamera(
   profile: CharacterProfile,
   customization: CharacterCustomization,
   overrideYaw?: number,
+  framing: PortraitFraming = 'portrait',
 ) {
   const isFox = profile.species === 'fox';
   const isHooded = Boolean(profile.hiddenFace) || isHoodWorn(customization);
@@ -91,6 +105,18 @@ function framePortraitCamera(
   const head = root.getObjectByName('head');
   const fullBox = new THREE.Box3().setFromObject(root);
   const fullSize = fullBox.getSize(new THREE.Vector3());
+
+  if (framing === 'full_body') {
+    const fullCenter = fullBox.getCenter(new THREE.Vector3());
+    const halfFovRad = THREE.MathUtils.degToRad(camera.fov * 0.5);
+    const span = Math.max(fullSize.y * 1.12, fullSize.x * 1.25, 0.55);
+    const dist = (span * 0.5) / Math.tan(halfFovRad);
+    camera.position.set(fullCenter.x + Math.sin(yaw * 0.25) * dist * 0.12, fullCenter.y + span * 0.04, fullCenter.z + dist + 0.12);
+    camera.lookAt(fullCenter.x, fullCenter.y, fullCenter.z);
+    camera.updateProjectionMatrix();
+    camera.updateMatrixWorld(true);
+    return;
+  }
 
   const headBox = head ? new THREE.Box3().setFromObject(head) : fullBox.clone();
   const headCenter = headBox.getCenter(new THREE.Vector3());
@@ -143,13 +169,15 @@ function framePortraitCamera(
 
 /**
  * Renders a single 3D character portrait using the dedicated portrait camera
- * and returns a transparent RGBA PNG data URL.
+ * and returns a transparent RGBA PNG (or solid studio backdrop) data URL.
  */
 function renderOneIntoRig(
   rig: ReturnType<typeof createPortraitRig>,
   profile: CharacterProfile,
   customization: CharacterCustomization,
   overrideYaw?: number,
+  framing: PortraitFraming = 'portrait',
+  background: PortraitBackground = 'transparent',
 ): string {
   const built = buildCharacterModel(profile, customization, 1);
   let mixer: THREE.AnimationMixer | null = null;
@@ -171,10 +199,17 @@ function renderOneIntoRig(
     rig.keyLight.intensity = isHidden ? 2.1 : isShadow ? 1.25 : 2.35;
 
     rig.scene.add(built.root);
-    framePortraitCamera(rig.portraitCamera, built.root, profile, customization, overrideYaw);
+    framePortraitCamera(rig.portraitCamera, built.root, profile, customization, overrideYaw, framing);
 
-    // Clear completely to alpha=0 transparent canvas before rendering
-    rig.renderer.setClearColor(0x000000, 0);
+    // Clear to transparent alpha=0 or chosen studio preset background
+    if (background === 'transparent') {
+      rig.renderer.setClearColor(0x000000, 0);
+      rig.scene.background = null;
+    } else {
+      const hex = PORTRAIT_BG_HEX[background] ?? PORTRAIT_BG_HEX.studio;
+      rig.renderer.setClearColor(hex, 1);
+      rig.scene.background = new THREE.Color(hex);
+    }
     rig.renderer.clear(true, true, true);
     rig.renderer.render(rig.scene, rig.portraitCamera);
 
@@ -228,7 +263,14 @@ export function renderCharacterPortraitDataURL(
 
   try {
     rig = createPortraitRig(size);
-    return renderOneIntoRig(rig, profile, customization, options.yaw);
+    return renderOneIntoRig(
+      rig,
+      profile,
+      customization,
+      options.yaw,
+      options.framing ?? 'portrait',
+      options.background ?? 'transparent',
+    );
   } catch {
     return null;
   } finally {

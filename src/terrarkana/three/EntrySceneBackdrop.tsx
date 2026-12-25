@@ -2,6 +2,7 @@ import React, { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import {
+  buildDriftingCloudsLayer,
   buildOrganicTree,
   createNonUniformGroundTexture,
   createNonUniformWallTexture,
@@ -18,6 +19,11 @@ import {
   fitSpriteCardToTargetHeight,
   getCharacterWorldHeight,
 } from '../data/characterHeights.ts';
+import {
+  STUDIO_UPDATED_EVENT,
+  buildUnifiedGameCharacter3D,
+  type BuiltGameCharacter3D,
+} from '../characterStudioBridge.ts';
 
 const ENTRY_ADULT_CHARACTER_HEIGHT = 1.92;
 
@@ -56,12 +62,12 @@ function createTwilightSkyTexture(): THREE.CanvasTexture {
   const ctx = canvas.getContext('2d');
   if (ctx) {
     const grad = ctx.createLinearGradient(0, 0, 0, 512);
-    grad.addColorStop(0.0, '#1d4675'); // blu cielo dell'alba in alto
-    grad.addColorStop(0.26, '#3d74a8'); // azzurro intermedio
-    grad.addColorStop(0.44, '#7baac9'); // orizzonte morbido
-    grad.addColorStop(0.55, '#d9b58e'); // luce calda dorata intermedia
-    grad.addColorStop(0.66, '#c49e7e'); // foschia bassa ambrata
-    grad.addColorStop(1.0, '#5c7e98');
+    grad.addColorStop(0.0, '#2b6da8'); // cielo sereno diurno in alto
+    grad.addColorStop(0.28, '#5ea2d8'); // azzurro luminoso
+    grad.addColorStop(0.46, '#9fd0ea'); // azzurro chiaro verso l'orizzonte
+    grad.addColorStop(0.57, '#e7e0cb'); // luce calda solare all'orizzonte
+    grad.addColorStop(0.7, '#c7d3db'); // foschia marina leggera
+    grad.addColorStop(1.0, '#7294ad');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, 4, 512);
   }
@@ -825,32 +831,23 @@ export const EntrySceneBackdrop: React.FC = () => {
     skyDome.name = 'entry_twilight_sky';
     scene.add(skyDome);
 
-    // Subtle twilight stars in the upper night sky
-    const rng = createSeededRng('entry-twilight-scene-v1');
-    const starCount = 110;
-    const starPositions = new Float32Array(starCount * 3);
-    for (let i = 0; i < starCount; i++) {
-      const theta = rng() * Math.PI * 2;
-      const phi = 0.14 + rng() * 0.95; // only upper dome
-      const r = 98;
-      starPositions[i * 3] = Math.sin(phi) * Math.cos(theta) * r;
-      starPositions[i * 3 + 1] = Math.cos(phi) * r;
-      starPositions[i * 3 + 2] = Math.sin(phi) * Math.sin(theta) * r;
-    }
-    const starGeo = new THREE.BufferGeometry();
-    starGeo.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
-    const starMat = new THREE.PointsMaterial({
-      color: 0xe0e7ff,
-      size: 2.0,
-      sizeAttenuation: false,
-      transparent: true,
-      opacity: 0.22,
-      depthWrite: false,
-      fog: false,
+    // Nuvole diurne in movimento lento nel cielo limpido
+    const rng = createSeededRng('entry-daytime-scene-v2');
+    const clouds = buildDriftingCloudsLayer('entry-daytime-clouds', {
+      count: 14,
+      radiusMin: 48,
+      radiusMax: 84,
+      heightMin: 18,
+      heightMax: 36,
+      baseScale: 1.55,
+      topColorHex: 0xfdfeff,
+      bottomColorHex: 0xd4e6f5,
+      opacity: 0.9,
+      driftSpeedScale: 1.0,
     });
-    scene.add(new THREE.Points(starGeo, starMat));
+    scene.add(clouds.group);
 
-    // 2. Lighting rig (balanced golden dawn sky + warm sunlit key)
+    // 2. Lighting rig (sole diurno luminoso + cielo terso)
     const hemiLight = new THREE.HemisphereLight(0xaac8e8, 0x465242, 0.85);
     scene.add(hemiLight);
 
@@ -1048,38 +1045,132 @@ export const EntrySceneBackdrop: React.FC = () => {
       scene.add(ridge);
     }
 
-    // 10. Distant travelers and keepers across pier, quay, milestones and tower steps (local sprites)
+    // 10. Nuovi personaggi 3D procedurali animati su molo, banchina, pietre e scalini della Torre
     const disposedRef = { current: false };
     const spriteTextures: THREE.Texture[] = [];
     let needsStaticTick = false;
     const characterSpecs: Array<{
+      characterId: string;
       spritePath: string;
       position: [number, number, number];
       phase: number;
+      yaw: number;
     }> = [
-      { spritePath: 'assets/sprites/nira.png', position: [-1.35, 0.47, 8.9], phase: 0.0 },
-      { spritePath: 'assets/sprites/aren.png', position: [-2.35, 0.47, 8.2], phase: 0.7 },
-      { spritePath: 'assets/sprites/timo.png', position: [1.35, 0.47, 8.6], phase: 1.2 },
-      { spritePath: 'assets/sprites/donna_laodice.png', position: [-2.95, 0.44, 6.0], phase: 1.9 },
-      { spritePath: 'assets/sprites/eldrin.png', position: [2.35, 0.44, 3.35], phase: 2.5 },
-      { spritePath: 'assets/sprites/ermete.png', position: [-0.58, 0.56, 14.35], phase: 3.1 },
-      { spritePath: 'assets/sprites/tessa.png', position: [0.78, 0.56, 12.55], phase: 3.8 },
+      { characterId: 'nira', spritePath: 'assets/sprites/nira.png', position: [-1.35, 0.47, 8.9], phase: 0.0, yaw: 0.34 },
+      { characterId: 'aren', spritePath: 'assets/sprites/aren.png', position: [-2.35, 0.47, 8.2], phase: 0.85, yaw: 0.52 },
+      { characterId: 'timo', spritePath: 'assets/sprites/timo.png', position: [1.35, 0.47, 8.6], phase: 1.5, yaw: -0.18 },
+      { characterId: 'donna_laodice', spritePath: 'assets/sprites/donna_laodice.png', position: [-2.95, 0.44, 6.0], phase: 2.1, yaw: 0.42 },
+      { characterId: 'eldrin', spritePath: 'assets/sprites/eldrin.png', position: [2.35, 0.44, 3.35], phase: 2.8, yaw: -0.35 },
+      { characterId: 'ermete', spritePath: 'assets/sprites/ermete.png', position: [-0.58, 0.56, 14.35], phase: 3.4, yaw: 0.62 },
+      { characterId: 'tessa', spritePath: 'assets/sprites/tessa.png', position: [0.78, 0.56, 12.55], phase: 4.1, yaw: -0.28 },
     ];
-    const characterNodes = characterSpecs.map((spec) => {
-      const targetHeight = getCharacterWorldHeight(spec.spritePath, ENTRY_ADULT_CHARACTER_HEIGHT);
-      const node = buildDistantTravelerBillboard(
-        spec.spritePath,
-        spec.position,
-        targetHeight,
-        spriteTextures,
-        disposedRef,
-        () => {
-          needsStaticTick = true;
+
+    const characterLayer = new THREE.Group();
+    characterLayer.name = 'entry_characters_3d';
+    scene.add(characterLayer);
+
+    interface EntryCharacterNode {
+      wrapper: THREE.Group;
+      built3D: BuiltGameCharacter3D | null;
+      shadowPad: THREE.Mesh | null;
+      phase: number;
+      isBillboardFallback: boolean;
+    }
+
+    let characterNodes: EntryCharacterNode[] = [];
+
+    const disposeEntryCharacters = () => {
+      for (const entry of characterNodes) {
+        characterLayer.remove(entry.wrapper);
+        if (entry.built3D) {
+          try {
+            entry.built3D.dispose();
+          } catch {
+            // Ignora errori durante cleanup
+          }
         }
-      );
-      scene.add(node);
-      return { node, phase: spec.phase };
-    });
+        if (entry.shadowPad) {
+          entry.shadowPad.geometry.dispose();
+          (entry.shadowPad.material as THREE.Material).dispose();
+        }
+      }
+      characterNodes = [];
+    };
+
+    const loadEntryCharacters = () => {
+      disposeEntryCharacters();
+      for (const spec of characterSpecs) {
+        const targetHeight = getCharacterWorldHeight(spec.spritePath, ENTRY_ADULT_CHARACTER_HEIGHT);
+        const built = buildUnifiedGameCharacter3D(spec.characterId, targetHeight, maxAnisotropy);
+        if (built) {
+          const wrapper = new THREE.Group();
+          wrapper.name = `entry_actor_3d_${spec.characterId}`;
+          wrapper.position.set(spec.position[0], spec.position[1], spec.position[2]);
+          wrapper.rotation.y = spec.yaw;
+
+          built.group.traverse((child) => {
+            const mesh = child as THREE.Mesh;
+            if (mesh.isMesh) {
+              mesh.castShadow = !isSoftwareGl;
+              mesh.receiveShadow = !isSoftwareGl;
+            }
+          });
+          // Offset iniziale diverso per evitare respiro sincronizzato
+          built.mixer.update(spec.phase);
+          wrapper.add(built.group);
+
+          const shadowScale = Math.max(0.42, Math.min(1.25, targetHeight / ENTRY_ADULT_CHARACTER_HEIGHT));
+          const shadowPad = new THREE.Mesh(
+            new THREE.PlaneGeometry(1.12 * shadowScale, 1.12 * shadowScale),
+            new THREE.MeshBasicMaterial({
+              map: getSoftContactShadowTexture(),
+              transparent: true,
+              depthWrite: false,
+              opacity: 0.48,
+            })
+          );
+          shadowPad.rotation.x = -Math.PI / 2;
+          shadowPad.position.y = 0.015;
+          shadowPad.userData.noShadowCast = true;
+          wrapper.add(shadowPad);
+
+          characterLayer.add(wrapper);
+          characterNodes.push({
+            wrapper,
+            built3D: built,
+            shadowPad,
+            phase: spec.phase,
+            isBillboardFallback: false,
+          });
+        } else {
+          // Solo in caso di emergenza se il builder 3D fallisse
+          const fallbackNode = buildDistantTravelerBillboard(
+            spec.spritePath,
+            spec.position,
+            targetHeight,
+            spriteTextures,
+            disposedRef,
+            () => {
+              needsStaticTick = true;
+            }
+          );
+          characterLayer.add(fallbackNode);
+          characterNodes.push({
+            wrapper: fallbackNode,
+            built3D: null,
+            shadowPad: null,
+            phase: spec.phase,
+            isBillboardFallback: true,
+          });
+        }
+      }
+    };
+
+    loadEntryCharacters();
+    const onStudioUpdated = () => {
+      if (!disposedRef.current) loadEntryCharacters();
+    };
+    window.addEventListener(STUDIO_UPDATED_EVENT, onStudioUpdated);
 
     // 11. Rising Luminous Trama Motes from the pier
     const moteCount = 68;
@@ -1147,6 +1238,7 @@ export const EntrySceneBackdrop: React.FC = () => {
     // Animation loop (paced properly on software WebGL)
     let frameId = 0;
     let startTime = performance.now();
+    let lastTickMs = startTime;
     let waterOffsetX = 0;
     let waterOffsetY = 0;
 
@@ -1178,6 +1270,8 @@ export const EntrySceneBackdrop: React.FC = () => {
       if (disposedRef.current) return;
       const now = performance.now();
       const elapsed = Math.max(0, (now - startTime) * 0.001);
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastTickMs) * 0.001));
+      lastTickMs = now;
 
       // Slow 60-second camera orbit around the Torre del Primo Legame
       const angle = START_ANGLE + elapsed * ORBIT_ANGULAR_SPEED;
@@ -1193,11 +1287,15 @@ export const EntrySceneBackdrop: React.FC = () => {
       _lookTarget.copy(_towerCenter).addScaledVector(_right, -TOWER_RIGHT_OFFSET);
       camera.lookAt(_lookTarget);
 
-      // Gentle billboard orientation for distant characters + subtle breathing sway
+      // Animazione Idle reale sui nuovi personaggi 3D (senza ruotarli come figurine piatte)
       for (let i = 0; i < characterNodes.length; i++) {
         const entry = characterNodes[i];
-        entry.node.lookAt(camera.position.x, entry.node.position.y, camera.position.z);
-        entry.node.scale.y = 1 + Math.sin(elapsed * 1.25 + entry.phase) * 0.008;
+        if (entry.built3D) {
+          entry.built3D.mixer.update(dt);
+        } else if (entry.isBillboardFallback) {
+          entry.wrapper.lookAt(camera.position.x, entry.wrapper.position.y, camera.position.z);
+          entry.wrapper.scale.y = 1 + Math.sin(elapsed * 1.25 + entry.phase) * 0.008;
+        }
       }
 
       // Boat bobbing & ripple breathing
@@ -1207,7 +1305,8 @@ export const EntrySceneBackdrop: React.FC = () => {
       const ripplePulse = 1 + Math.sin(elapsed * 1.1) * 0.04;
       pier.rippleRing.scale.set(0.68 * ripplePulse, 1.24 * ripplePulse, 1);
 
-      // Subtle twilight water drift
+      // Subtle daytime water drift & moving clouds
+      clouds.update(elapsed);
       waterOffsetX = (elapsed * 0.012) % 1;
       waterOffsetY = (elapsed * 0.008) % 1;
       waterTex.offset.set(waterOffsetX, waterOffsetY);
@@ -1249,6 +1348,11 @@ export const EntrySceneBackdrop: React.FC = () => {
       clearTimeout(frameId);
       resizeObserver?.disconnect();
       window.removeEventListener('resize', handleResize);
+      window.removeEventListener(STUDIO_UPDATED_EVENT, onStudioUpdated);
+
+      // Rimuovi e libera prima i personaggi 3D procedurali dedicati
+      disposeEntryCharacters();
+      scene.remove(characterLayer);
 
       // Keep shared procedural textures alive, dispose local scene resources
       const persistentTextures = new Set<THREE.Texture>([

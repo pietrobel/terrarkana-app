@@ -301,7 +301,7 @@ export const SANCTUARIUM_NUMERORUM_SHEET: PlaceSheet = {
           targetViewpointId: 'vp_ingresso',
           style: 'steps',
           position: [4.25, 0, 2.15],
-          rotationY: -0.78,
+          rotationY: -2.04,
         },
         {
           id: 'portale_chora_barca',
